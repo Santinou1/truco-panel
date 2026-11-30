@@ -32,6 +32,7 @@ type MatchRow = {
   startedAt: string;
   scores: [number, number];
   team: 0 | 1;
+  winner: 0 | 1;
   delta: number;
   rivals: Person[];
 };
@@ -416,7 +417,7 @@ export function DailyRankingAdmin({ onDenied }: { onDenied: Denied }) {
       </div>
       <p className="ranking-admin-scope">
         {currency === "ARS"
-          ? "Cuentan las mesas con Patacones reales y las partidas por usuario asignadas a este ranking."
+          ? "Las mesas reales suman 1 punto por cada $1.000 completos de entrada por jugador, ganen o pierdan. Las partidas por usuario conservan sus puntos asignados."
           : "Cuentan las partidas de Patacones ficticios y las mesas gratuitas de Freeroll."}
       </p>
       <RankingAdminBoard
@@ -750,10 +751,10 @@ function RankingAdminBoard({
                             <span
                               className={
                                 "ranking-admin-tag " +
-                                (row.delta > 0 ? "win" : "loss")
+                                (row.team === row.winner ? "win" : "loss")
                               }
                             >
-                              {row.delta > 0 ? "Ganó" : "Perdió"}
+                              {row.team === row.winner ? "Ganó" : "Perdió"}
                             </span>
                           </td>
                           <td>{deltaText(row.delta)}</td>

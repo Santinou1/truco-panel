@@ -6,6 +6,7 @@ import { FiatGamesAdmin } from "./components/FiatGamesAdmin";
 import { FiatTransfersAdmin } from "./components/FiatTransfersAdmin";
 import { ReferralsAdmin } from "./components/ReferralsAdmin";
 import { SupportAdmin } from "./components/SupportAdmin";
+import { AnnouncementsAdmin } from "./components/AnnouncementsAdmin";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, message, navigate } from "./api";
 import { Access } from "./components/Access";
@@ -15,7 +16,7 @@ import type { User } from "./types";
 
 export function App() {
   const [section, setSection] = useState<
-    "catalog" | "tournaments" | "assigned-matches" | "ranking" | "lobby" | "fiat-games" | "fiat-transfers" | "referrals" | "support"
+    "catalog" | "tournaments" | "assigned-matches" | "ranking" | "lobby" | "fiat-games" | "fiat-transfers" | "referrals" | "support" | "announcements"
   >("catalog");
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
@@ -166,6 +167,10 @@ export function App() {
                 >
                   Ticketera
                 </button>
+                <button aria-current={section === "announcements" ? "page" : undefined}
+                  onClick={() => setSection("announcements")}>
+                  Avisos y novedades
+                </button>
               </>
             )}
             <a href={gameUrl} target="_blank" rel="noreferrer">
@@ -242,7 +247,9 @@ export function App() {
           ) : !user ? (
             <><Access onSuccess={accept} run={run} busy={busy} google={google} /><p className="portal-access"><a href="/referidos">Ingresar al panel exclusivo de referidos →</a></p></>
           ) : user.role === "super_admin" ? (
-            section === "ranking" ? (
+            section === "announcements" ? (
+              <AnnouncementsAdmin key={user.id} onDenied={denied} />
+            ) : section === "ranking" ? (
               <DailyRankingAdmin key={user.id} onDenied={denied} />
             ) : section === "assigned-matches" ? (
               <AssignedMatchesAdmin key={user.id} gameUrl={gameUrl} onDenied={denied} />

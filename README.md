@@ -41,6 +41,12 @@ El enlace `/api/auth/google?app=panel` usa ese callback fijo y termina en `ADMIN
 
 Se usan cookies HttpOnly y permisos consultados en cada operación. En local las cookies de `localhost` se comparten entre puertos: cerrar sesión puede afectar la sesión del juego en ese hostname. Con subdominios distintos y proxies propios, las cookies son independientes por host.
 
+## Avisos y novedades
+
+La sección **Avisos y novedades** permite editar y activar por separado la franja de servicio y el anuncio modal del juego. Incluye vista previa antes de guardar. El título admite 120 caracteres y cada mensaje 1000, como texto plano. Se confirma el guardado únicamente después de la respuesta del servidor; ante un conflicto de edición, se conserva el borrador y se puede recargar la configuración vigente.
+
+Al publicar un cambio o reactivar el modal, se presenta de nuevo una vez en cada navegador, con Entendido/X/Escape y reapertura desde **Ver aviso**. No interrumpe partidas. Cambiar solo la franja de servicio conserva la revisión del modal. La API revalida superadministración en cada lectura y guardado. La prueba conjunta `npm run test:announcements:browser` se ejecuta desde `../truco-back` con PostgreSQL y correo simulado.
+
 ## Catálogo
 
 Búsqueda y filtro por personajes, marcos, mesas y reversos; edición individual de precios enteros entre 0 y 2147483647. Los borradores se conservan al filtrar o fallar el guardado. Solo se confirma después de la respuesta de `POST /api/admin/assets`. `GET /api/catalog` publica el precio para el juego; las compras comparan nuevamente el precio vigente en el backend.
@@ -117,3 +123,7 @@ En Referidos → Accesos y códigos premium, seleccionar código o alias, email 
 Las nuevas mesas de patacones reales tienen comisión fija del 10%. La comisión de torneos sigue siendo configurable.
 
 Los torneos admiten una apertura de inscripciones independiente del inicio (`registrationOpensAt`). En el panel se configura en hora local; vacío abre al publicar. Los publicados se anuncian antes de abrir, mostrando ambas fechas, para patacones ficticios y reales. La API bloquea las inscripciones anticipadas sin cobrar ni reservar mesa.
+
+## Ranking diario por entrada — 30/11/2026
+
+Las mesas ARS requieren al menos $1.000 por jugador. El ranking diario suma 1 punto por cada $1.000 completos de entrada por mesa, tanto al ganar como al perder: $1.500 y $1.900 suman 1; $5.000 suma 5. Los restos no se acumulan. El tope de $10.000 sigue aplicando solo a ELO; Freeroll y partidas gratuitas asignadas conservan sus reglas. Abandono y desconexión con ganador también suman por entrada a ambos equipos; cancelaciones sin ganador devuelven entradas y no puntúan. La migración recalcula la jornada argentina 2026-11-30 (09:00 a 03:00 del día siguiente), conservando resultados, ELO, saldos, exclusiones y jornadas anteriores.
