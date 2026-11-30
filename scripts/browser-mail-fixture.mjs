@@ -163,7 +163,10 @@ export async function startBrowserApi(port = 3004) {
     ...process.env,
   };
   const dbUrl = new URL(env.TEST_DATABASE_URL || env.DATABASE_URL);
-  dbUrl.pathname = "/pulperia_panel_browser_test";
+  const databaseName = process.env.PANEL_BROWSER_DATABASE_NAME || "pulperia_panel_browser_test";
+  if (!/^pulperia_panel_browser(?:_[a-z0-9]+)*_test$/.test(databaseName))
+    throw new Error("PANEL_BROWSER_DATABASE_NAME debe ser una base aislada pulperia_panel_browser_*_test");
+  dbUrl.pathname = "/" + databaseName;
   const adminUrl = new URL(dbUrl);
   adminUrl.pathname = "/postgres";
   const admin = new Pool({ connectionString: adminUrl.toString() });
@@ -171,11 +174,11 @@ export async function startBrowserApi(port = 3004) {
     if (
       !(
         await admin.query("SELECT 1 FROM pg_database WHERE datname=$1", [
-          "pulperia_panel_browser_test",
+          databaseName,
         ])
       ).rowCount
     )
-      await admin.query("CREATE DATABASE pulperia_panel_browser_test");
+      await admin.query(`CREATE DATABASE "${databaseName}"`);
   } finally {
     await admin.end();
   }

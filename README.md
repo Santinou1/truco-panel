@@ -1,5 +1,9 @@
 # La Pulpería — Panel de administración
 
+El ingreso por contraseña permite hasta tres fallos por correo en 15 minutos; el tercero bloquea durante 15 minutos. La API persiste y aplica el límite también desde el juego y otras IPs. El formulario muestra intentos restantes y la espera indicada por el servidor; recargar no elimina el bloqueo. Además se limitan las solicitudes por IP (15 operaciones sensibles/minuto y 30 logins/15 minutos). El acceso Google mantiene su flujo habitual.
+
+`npm run test:browser -- verify-login-limit` comprueba el recorrido de bloqueo con API/PostgreSQL reales y correo simulado. Para verificar en otra base aislada, definir `PANEL_BROWSER_DATABASE_NAME` con formato `pulperia_panel_browser_*_test`; por defecto conserva `pulperia_panel_browser_test`. No cambia el esquema ni elimina datos de una base existente para reparar diferencias locales.
+
 Aplicación React/TypeScript independiente del juego. Usa el mismo `truco-back` para sesiones, permisos y precios. Conserva fuentes Rye/Bree Serif locales, paleta verde/dorada e imágenes publicadas de La Pulpería.
 
 ## Desarrollo

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { startBrowserApi } from "./browser-mail-fixture.mjs";
 import { verifyAdmin } from "./verify-admin.mjs";
+import { verifyLoginLimit } from "./verify-login-limit.mjs";
 
 // Builds the shared API, then uses its own database and an in-memory mail provider.
 execFileSync(
@@ -32,6 +33,9 @@ try {
   });
   await vite.listen();
   browser = await chromium.launch();
+  if (process.argv[2] === "verify-login-limit") {
+    console.log(JSON.stringify(await verifyLoginLimit(browser, "http://127.0.0.1:5177"), null, 2));
+  } else {
   const page = await browser.newPage();
   await page.goto("http://127.0.0.1:5177");
   await expect(
@@ -111,6 +115,8 @@ try {
       2,
     ),
   );
+  console.log(JSON.stringify(await verifyLoginLimit(browser, "http://127.0.0.1:5177"), null, 2));
+  }
 } finally {
   await browser?.close();
   await vite?.close();

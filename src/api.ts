@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfterSeconds?: number,
+    public attemptsRemaining?: number,
   ) {
     super(message);
   }
@@ -29,13 +31,18 @@ export async function api<T>(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const data = response.status === 204 ? null : await response.json();
-    if (!response.ok)
+    if (!response.ok) {
+      const retry = Number(data.retryAfterSeconds ?? response.headers.get("Retry-After"));
       throw new ApiError(
         response.status,
         typeof data.message === "string"
           ? data.message
           : "No se pudo completar la solicitud",
+        Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined,
+        Number.isInteger(data.attemptsRemaining) && data.attemptsRemaining >= 0
+          ? data.attemptsRemaining : undefined,
       );
+    }
     return data as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;

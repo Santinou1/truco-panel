@@ -57,3 +57,17 @@ test("precio: envía cookie HttpOnly y cabecera CSRF al backend compartido; cons
     globalThis.fetch = original;
   }
 });
+
+test("login: conserva intentos restantes y espera del servidor, incluido Retry-After", async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({message:"Email o contraseña incorrectos", attemptsRemaining:2}), {status:401});
+    await assert.rejects(api("/auth/login", {}), error => error instanceof ApiError && error.attemptsRemaining === 2 && error.retryAfterSeconds === undefined);
+    globalThis.fetch = async () => new Response(JSON.stringify({message:"Bloqueado", retryAfterSeconds:900}), {status:429});
+    await assert.rejects(api("/auth/login", {}), error => error.status === 429 && error.retryAfterSeconds === 900);
+    globalThis.fetch = async () => new Response('{"message":"Demasiados intentos"}', {status:429, headers:{"Retry-After":"43"}});
+    await assert.rejects(api("/auth/login", {}), error => error.retryAfterSeconds === 43);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
