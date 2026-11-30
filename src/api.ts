@@ -1,3 +1,5 @@
+export const LOGIN_ERROR_MESSAGE = "No se pudo iniciar sesión.";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -35,9 +37,11 @@ export async function api<T>(
       const retry = Number(data.retryAfterSeconds ?? response.headers.get("Retry-After"));
       throw new ApiError(
         response.status,
-        typeof data.message === "string"
-          ? data.message
-          : "No se pudo completar la solicitud",
+        path === "/auth/login"
+          ? LOGIN_ERROR_MESSAGE
+          : typeof data.message === "string"
+            ? data.message
+            : "No se pudo completar la solicitud",
         Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined,
         Number.isInteger(data.attemptsRemaining) && data.attemptsRemaining >= 0
           ? data.attemptsRemaining : undefined,
@@ -48,7 +52,9 @@ export async function api<T>(
     if (error instanceof ApiError) throw error;
     throw new ApiError(
       0,
-      "No pudimos conectar. Revisá tu conexión y reintentá.",
+      path === "/auth/login"
+        ? LOGIN_ERROR_MESSAGE
+        : "No pudimos conectar. Revisá tu conexión y reintentá.",
     );
   } finally {
     clearTimeout(timeout);

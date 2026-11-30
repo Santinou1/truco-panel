@@ -12,7 +12,7 @@ const source = ts.transpileModule(
     },
   },
 ).outputText;
-const { api, ApiError } = await import(
+const { api, ApiError, LOGIN_ERROR_MESSAGE } = await import(
   "data:text/javascript;base64," + Buffer.from(source).toString("base64")
 );
 
@@ -69,5 +69,39 @@ test("login: conserva intentos restantes y espera del servidor, incluido Retry-A
     await assert.rejects(api("/auth/login", {}), error => error.retryAfterSeconds === 43);
   } finally {
     globalThis.fetch = original;
+  }
+});
+
+test("login: credenciales, bloqueo, servidor y respuestas inválidas tienen el mismo mensaje", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const status of [400, 401, 403, 429, 500, 502, 504]) {
+      globalThis.fetch = async () => new Response(JSON.stringify({ message: "private-diagnostic: límite, espera o timeout" }), { status });
+      await assert.rejects(api("/auth/login", {}), error => error instanceof ApiError
+        && error.status === status && error.message === LOGIN_ERROR_MESSAGE);
+    }
+    globalThis.fetch = async () => new Response("private-diagnostic: invalid response", { status: 502 });
+    await assert.rejects(api("/auth/login", {}), error => error.message === LOGIN_ERROR_MESSAGE);
+    globalThis.fetch = async () => { throw new TypeError("private-diagnostic: network failure"); };
+    await assert.rejects(api("/auth/login", {}), error => error.status === 0 && error.message === LOGIN_ERROR_MESSAGE);
+    globalThis.fetch = async () => new Response('{"message":"Error operativo"}', { status: 503 });
+    await assert.rejects(api("/admin/assets"), error => error.message === "Error operativo");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("login: el timeout del AbortController también devuelve el mensaje genérico", async () => {
+  const originalFetch = globalThis.fetch, originalTimer = globalThis.setTimeout;
+  try {
+    globalThis.setTimeout = (callback, delay, ...args) => originalTimer(callback, delay === 12000 ? 0 : delay, ...args);
+    globalThis.fetch = async (_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new DOMException("private-diagnostic: timeout", "AbortError")), { once: true });
+    });
+    await assert.rejects(api("/auth/login", {}), error => error instanceof ApiError
+      && error.status === 0 && error.message === LOGIN_ERROR_MESSAGE);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.setTimeout = originalTimer;
   }
 });
