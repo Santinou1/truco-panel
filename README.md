@@ -41,6 +41,12 @@ El enlace `/api/auth/google?app=panel` usa ese callback fijo y termina en `ADMIN
 
 Se usan cookies HttpOnly y permisos consultados en cada operación. En local las cookies de `localhost` se comparten entre puertos: cerrar sesión puede afectar la sesión del juego en ese hostname. Con subdominios distintos y proxies propios, las cookies son independientes por host.
 
+## Avisos y novedades
+
+La sección **Avisos y novedades** permite editar y activar por separado la franja de servicio y el anuncio modal del juego. Incluye vista previa antes de guardar. El título admite 120 caracteres y cada mensaje 1000, como texto plano. Se confirma el guardado únicamente después de la respuesta del servidor; ante un conflicto de edición, se conserva el borrador y se puede recargar la configuración vigente.
+
+Al publicar un cambio o reactivar el modal, se presenta de nuevo una vez en cada navegador, con Entendido/X/Escape y reapertura desde **Ver aviso**. No interrumpe partidas. Cambiar solo la franja de servicio conserva la revisión del modal. La API revalida superadministración en cada lectura y guardado. La prueba conjunta `npm run test:announcements:browser` se ejecuta desde `../truco-back` con PostgreSQL y correo simulado.
+
 ## Catálogo
 
 Búsqueda y filtro por personajes, marcos, mesas y reversos; edición individual de precios enteros entre 0 y 2147483647. Los borradores se conservan al filtrar o fallar el guardado. Solo se confirma después de la respuesta de `POST /api/admin/assets`. `GET /api/catalog` publica el precio para el juego; las compras comparan nuevamente el precio vigente en el backend.
