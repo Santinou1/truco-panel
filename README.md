@@ -117,3 +117,7 @@ En Referidos → Accesos y códigos premium, seleccionar código o alias, email 
 Las nuevas mesas de patacones reales tienen comisión fija del 10%. La comisión de torneos sigue siendo configurable.
 
 Los torneos admiten una apertura de inscripciones independiente del inicio (`registrationOpensAt`). En el panel se configura en hora local; vacío abre al publicar. Los publicados se anuncian antes de abrir, mostrando ambas fechas, para patacones ficticios y reales. La API bloquea las inscripciones anticipadas sin cobrar ni reservar mesa.
+
+## Ranking diario por entrada — 30/11/2026
+
+Las mesas ARS requieren al menos $1.000 por jugador. El ranking diario suma 1 punto por cada $1.000 completos de entrada por mesa, tanto al ganar como al perder: $1.500 y $1.900 suman 1; $5.000 suma 5. Los restos no se acumulan. El tope de $10.000 sigue aplicando solo a ELO; Freeroll y partidas gratuitas asignadas conservan sus reglas. Abandono y desconexión con ganador también suman por entrada a ambos equipos; cancelaciones sin ganador devuelven entradas y no puntúan. La migración recalcula la jornada argentina 2026-11-30 (09:00 a 03:00 del día siguiente), conservando resultados, ELO, saldos, exclusiones y jornadas anteriores.

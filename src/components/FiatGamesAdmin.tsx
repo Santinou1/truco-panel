@@ -93,8 +93,8 @@ export function FiatGamesAdmin({ onDenied }: { onDenied: (status: 401 | 403) => 
       minEntryMinor: scaledAmount(tier.from), win: Number(tier.win), loss: Number(tier.loss),
     }));
     const validEntry = (amount: number) => amount >= 100 && amount <= 1_000_000;
-    if (!validEntry(minEntryMinor) || tiers.some((tier) => !validEntry(tier.minEntryMinor))) {
-      setError("Ingresá importes entre $1 y $10.000.");
+    if (!validEntry(minEntryMinor) || minEntryMinor < 100_000 || tiers.some((tier) => !validEntry(tier.minEntryMinor))) {
+      setError("La entrada mínima debe estar entre $1.000 y $10.000; los tramos de ELO, entre $1 y $10.000.");
       return;
     }
     if (tiers.some((tier, index) => index > 0 && tier.minEntryMinor <= tiers[index - 1].minEntryMinor)) {
@@ -155,15 +155,16 @@ export function FiatGamesAdmin({ onDenied }: { onDenied: (status: 401 | 403) => 
               </div>
             </fieldset>
             <fieldset disabled={busy} className="fiat-admin-config">
-              <legend>Puntos del ranking diario y del ELO</legend>
+              <legend>Puntos del ELO y del ranking Freeroll</legend>
+              <p className="muted">El ranking diario de Patacones reales suma 1 punto por cada $1.000 completos de entrada por jugador, tanto en victoria como en derrota. Una entrada de $5.000 suma 5 puntos; $1.500 suma 1. No tiene el tope de $10.000 del ELO. Las partidas gratuitas por usuario conservan los puntos asignados.</p>
               <p className="muted">Se fijan al iniciar la partida. En derrota ingresá cuántos puntos se descuentan.</p>
               <p className="muted">Si hay un ganador por abandono o desconexión, se aplican los puntos de victoria y derrota.</p>
-              <h2>Patacones ficticios</h2>
+              <h2>Patacones ficticios: Freeroll y ELO</h2>
               <div className="fiat-admin-row">
                 <PointsFields label="Ficticios" value={draft.fictitious}
                   onChange={(fictitious) => setDraft({ ...draft, fictitious })} />
               </div>
-              <h2>Patacones reales</h2>
+              <h2>Patacones reales: ELO</h2>
               {draft.tiers.map((tier, index) => (
                 <div className="fiat-admin-row fiat-admin-tier" key={index}>
                   <label>
