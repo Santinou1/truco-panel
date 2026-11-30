@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError } from "../api";
+import { api, LOGIN_ERROR_MESSAGE } from "../api";
 import { asset } from "../catalog";
 import type { User } from "../types";
 type Challenge = {
@@ -27,21 +27,14 @@ export function Access({
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [code, setCode] = useState("");
   const [now, setNow] = useState(Date.now());
-  const [blockedUntil, setBlockedUntil] = useState(0);
-  const [attemptsRemaining, setAttemptsRemaining] = useState<number | null>(null);
   const heading = challenge
     ? "Verificá tu correo"
     : "Entrá a la administración";
   useEffect(() => {
-    if (!challenge && !blockedUntil) return;
-    const timer = setInterval(() => {
-      const time = Date.now();
-      setNow(time);
-      if (blockedUntil && time >= blockedUntil) setBlockedUntil(0);
-    }, 1000);
+    if (!challenge) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [challenge, blockedUntil]);
-  const loginRemaining = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
+  }, [challenge]);
   const remaining = challenge
     ? Math.max(0, Math.ceil((Date.parse(challenge.resendAt) - now) / 1000))
     : 0;
@@ -152,29 +145,19 @@ export function Access({
             <form
               onSubmit={(event) => {
                 event.preventDefault();
-                if (busy || loginRemaining > 0) return;
+                if (busy) return;
                 run(async () => {
-                  let result: Challenge | { user: User };
                   try {
-                    result = await api<Challenge | { user: User }>(
+                    const result = await api<Challenge | { user: User }>(
                       "/auth/login", { email, password },
                     );
-                  } catch (error) {
                     setPassword("");
-                    if (error instanceof ApiError) {
-                      setAttemptsRemaining(error.attemptsRemaining ?? null);
-                      if (error.status === 429) {
-                        const time = Date.now();
-                        setNow(time);
-                        setBlockedUntil(time + (error.retryAfterSeconds ?? 60) * 1000);
-                      }
-                    }
-                    throw error;
+                    if ("verificationRequired" in result) acceptChallenge(result);
+                    else await onSuccess(result.user);
+                  } catch {
+                    setPassword("");
+                    throw new Error(LOGIN_ERROR_MESSAGE);
                   }
-                  setPassword("");
-                  setAttemptsRemaining(null);
-                  if ("verificationRequired" in result) acceptChallenge(result);
-                  else await onSuccess(result.user);
                 });
               }}
             >
@@ -213,18 +196,7 @@ export function Access({
                   {visible ? "Ocultar" : "Ver"}
                 </button>
               </div>
-              {loginRemaining > 0 ? (
-                <p role="status">
-                  Acceso temporalmente bloqueado. Podés reintentar en {Math.floor(loginRemaining / 60)}:{String(loginRemaining % 60).padStart(2, "0")}.
-                </p>
-              ) : attemptsRemaining !== null ? (
-                <p role="status">
-                  Te {attemptsRemaining === 1 ? "queda 1 intento" : `quedan ${attemptsRemaining} intentos`} antes del bloqueo de 15 minutos.
-                </p>
-              ) : (
-                <p className="muted">Después de 3 contraseñas incorrectas, el acceso se bloquea durante 15 minutos.</p>
-              )}
-              <button className="primary full" disabled={busy || loginRemaining > 0}>
+              <button className="primary full" disabled={busy}>
                 {busy ? "Ingresando…" : "Entrar al panel"}{" "}
                 <span aria-hidden="true">→</span>
               </button>

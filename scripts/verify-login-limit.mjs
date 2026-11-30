@@ -12,43 +12,55 @@ export async function verifyLoginLimit(browser, base) {
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(base);
-    await page.clock.install();
     const submit = page.getByRole('button', { name: 'Entrar al panel' });
+    const genericMessage = 'No se pudo iniciar sesión.';
+    async function expectGeneric() {
+      await expect(page.getByRole('alert')).toContainText(genericMessage);
+      await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('');
+      await expect(submit).toBeEnabled();
+      assert.doesNotMatch(await page.locator('body').innerText(), /Alcanzaste|límite|intentos|minutos|Esperá|reintent|timeout|No pudimos conectar|private-diagnostic/i);
+    }
     await page.getByLabel('Email', { exact: true }).fill(email);
-    for (const remaining of [2, 1, 0]) {
+    for (const expected of [401, 401, 429, 429]) {
       await page.getByLabel('Contraseña', { exact: true }).fill('Incorrecta123!');
       const response = page.waitForResponse(response => response.url().endsWith('/api/auth/login'));
       await submit.click();
-      assert.equal((await response).status(), remaining ? 401 : 429);
-      await expect(page.getByLabel('Contraseña', { exact: true })).toHaveValue('');
-      if (remaining) await expect(page.getByRole('status')).toContainText(remaining === 1 ? 'queda 1 intento' : 'quedan 2 intentos');
+      assert.equal((await response).status(), expected);
+      await expectGeneric();
     }
-    await expect(submit).toBeDisabled();
-    await expect(page.getByRole('status')).toContainText('Acceso temporalmente bloqueado');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.screenshot({ path: dir + '/bloqueo-mobile.png', fullPage: true });
-
-    // Advancing the client clock only enables the form; the server still rejects the request.
-    await page.clock.fastForward(901000);
-    await expect(submit).toBeEnabled();
-    await page.getByLabel('Contraseña', { exact: true }).fill('Incorrecta123!');
-    const stillBlocked = page.waitForResponse(response => response.url().endsWith('/api/auth/login'));
-    await submit.click();
-    assert.equal((await stillBlocked).status(), 429);
-    await expect(submit).toBeDisabled();
-
     await page.reload();
     await page.getByLabel('Email', { exact: true }).fill(email.toUpperCase());
     await page.getByLabel('Contraseña', { exact: true }).fill('Incorrecta123!');
     const afterReload = page.waitForResponse(response => response.url().endsWith('/api/auth/login'));
     await submit.click();
     assert.equal((await afterReload).status(), 429);
-    await expect(submit).toBeDisabled();
-    await expect(page.getByRole('status')).toContainText('Acceso temporalmente bloqueado');
+    await expectGeneric();
+    for (const status of [401, 429, 500, 502, 504]) {
+      await page.route('**/api/auth/login', route => route.fulfill({
+        status, contentType: 'application/json', body: JSON.stringify({ message: 'private-diagnostic: timeout o bloqueo', retryAfterSeconds: 900, attemptsRemaining: 1 }),
+      }));
+      await page.getByLabel('Contraseña', { exact: true }).fill('Incorrecta123!');
+      const response = page.waitForResponse(response => response.url().endsWith('/api/auth/login'));
+      await submit.click();
+      assert.equal((await response).status(), status);
+      await expectGeneric();
+      await page.unroute('**/api/auth/login');
+    }
+    for (const reason of ['timedout', 'connectionrefused']) {
+      await page.route('**/api/auth/login', route => route.abort(reason));
+      await page.getByLabel('Contraseña', { exact: true }).fill('Incorrecta123!');
+      const failed = page.waitForEvent('requestfailed', request => request.url().endsWith('/api/auth/login'));
+      await submit.click();
+      await failed;
+      await expectGeneric();
+      await page.unroute('**/api/auth/login');
+    }
     assert.deepEqual(errors, []);
     const report = { status: 'passed', scope: 'Panel + API y PostgreSQL reales; correo simulado, dirección inexistente',
-      checks: ['Tres fallos y contraseña borrada', 'Intentos restantes', 'Bloqueo y espera accesibles a 320px',
-        'Vencimiento visual habilita formulario', 'Adelantar reloj o recargar no elimina bloqueo del servidor'] };
+      checks: ['API real: tres fallos bloquean y la cuarta solicitud sigue rechazada', 'Mensaje único para credenciales y bloqueo, también después de recargar',
+        'Sin intentos restantes, política, cuenta regresiva ni motivo técnico a 320px', 'Errores 5xx, red y timeout simulados muestran el mismo mensaje', 'Contraseña borrada y formulario con el mismo estado tras cualquier fallo'] };
     await writeFile(dir + '/verification.json', JSON.stringify(report, null, 2));
     return report;
   } finally {
