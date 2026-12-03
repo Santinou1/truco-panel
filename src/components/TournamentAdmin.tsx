@@ -519,7 +519,7 @@ export function TournamentAdmin({
             <p>{detail.registrationOpensAt
               ? `Apertura de inscripciones: ${tournamentDate(detail.registrationOpensAt)}`
               : "Apertura de inscripciones: al publicar"}</p>
-            <p>{detail.referralCode ? `Exclusivo por referido: ${detail.referralAlias ? `${detail.referralAlias} · ` : ""}${detail.referralCode} · Referidos y dueño del código` : "Abierto a todos los jugadores"}</p>
+            <p>{detail.referralCode ? `Exclusivo por referido: ${detail.referralAlias ? `${detail.referralAlias} · ` : ""}${detail.referralCode} · Referidos y dueño del código` : detail.requiresRealMoneyMatch ? "Sin restricción por referido" : "Abierto a todos los jugadores"}</p>
             {detail.requiresRealMoneyMatch && <p>Exclusivo para jugadores con al menos una partida por patacones reales finalizada, ganada o perdida.</p>}
             <p>
               {tournamentDate(detail.startsAt, detail.capacity)} ·{" "}
