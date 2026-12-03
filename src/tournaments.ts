@@ -24,6 +24,7 @@ export interface TournamentSummary {
   commission: number;
   commissionBps: number;
   referralCode: string | null;
+  requiresRealMoneyMatch: boolean;
   referralAlias: string | null;
   banner: "ancho" | "envido";
   enrolled: number;

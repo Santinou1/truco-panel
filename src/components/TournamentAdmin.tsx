@@ -26,6 +26,7 @@ type Config = {
   flor: boolean;
   prize: number;
   referralCode: string | null;
+  requiresRealMoneyMatch: boolean;
   commissionBps: number;
   entryFee: number;
   entryCurrency: "PLAY_CHIP" | "ARS";
@@ -43,6 +44,7 @@ const blank: Config = {
   flor: false,
   prize: 30000,
   referralCode: null,
+  requiresRealMoneyMatch: false,
   commissionBps: 2000,
   entryFee: 0,
   entryCurrency: "PLAY_CHIP",
@@ -260,6 +262,16 @@ function Editor({
           con su horario de inicio, aunque las inscripciones abran más tarde.
         </p>
         {scheduleError && <p role="alert">{scheduleError}</p>}
+        <label className="tournament-real-money-option">
+          <input type="checkbox" checked={c.requiresRealMoneyMatch}
+            aria-describedby="real-money-match-help"
+            onChange={e => set({ ...c, requiresRealMoneyMatch: e.target.checked })} />
+          Exclusivo para jugadores que ya jugaron una partida por patacones reales
+        </label>
+        <p id="real-money-match-help">
+          Requiere al menos una partida por patacones reales finalizada, ganada o perdida.
+          Ingresar un código de referido o tener saldo no alcanza. Se puede combinar con el torneo exclusivo por referido.
+        </p>
         {exclusive && <TournamentReferralSelector value={c.referralCode} onChange={referralCode => set({ ...c, referralCode })} onDenied={onDenied} />}
         <p id="bot-help">
           {c.botCount > 0
@@ -397,6 +409,7 @@ export function TournamentAdmin({
     flor: d.flor,
     prize: d.prize,
     referralCode: d.referralCode ?? null,
+    requiresRealMoneyMatch: d.requiresRealMoneyMatch ?? false,
     commissionBps: d.commissionBps ?? 2000,
     entryFee: d.entryFee,
     entryCurrency: d.entryCurrency,
@@ -492,6 +505,7 @@ export function TournamentAdmin({
                   </span>
                   <small>{tournamentEntry(t)}</small>
                   {t.referralCode && <small>Exclusivo · {t.referralAlias ?? t.referralCode}</small>}
+                  {t.requiresRealMoneyMatch && <small>Requiere partida previa por patacones reales</small>}
                 </button>
               ))}
             </div>
@@ -506,6 +520,7 @@ export function TournamentAdmin({
               ? `Apertura de inscripciones: ${tournamentDate(detail.registrationOpensAt)}`
               : "Apertura de inscripciones: al publicar"}</p>
             <p>{detail.referralCode ? `Exclusivo por referido: ${detail.referralAlias ? `${detail.referralAlias} · ` : ""}${detail.referralCode} · Referidos y dueño del código` : "Abierto a todos los jugadores"}</p>
+            {detail.requiresRealMoneyMatch && <p>Exclusivo para jugadores con al menos una partida por patacones reales finalizada, ganada o perdida.</p>}
             <p>
               {tournamentDate(detail.startsAt, detail.capacity)} ·{" "}
               {detail.target} tantos · {detail.flor ? "Con flor" : "Sin flor"}
