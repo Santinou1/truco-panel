@@ -156,7 +156,7 @@ export function FiatGamesAdmin({ onDenied }: { onDenied: (status: 401 | 403) => 
             </fieldset>
             <fieldset disabled={busy} className="fiat-admin-config">
               <legend>Puntos del ELO y del ranking Freeroll</legend>
-              <p className="muted">El ranking diario de Patacones reales suma 1 punto por cada $1.000 completos de entrada por jugador, tanto en victoria como en derrota. Una entrada de $5.000 suma 5 puntos; $1.500 suma 1. No tiene el tope de $10.000 del ELO. Las partidas gratuitas por usuario conservan los puntos asignados.</p>
+              <p className="muted">El ranking diario de Patacones reales suma 2 puntos al ganador y 1 al perdedor por cada $1.000 completos de entrada por jugador. Una entrada de $5.000 suma 10/5 puntos; $1.500 suma 2/1. No tiene el tope de $10.000 del ELO. Las partidas gratuitas por usuario conservan los puntos asignados.</p>
               <p className="muted">Se fijan al iniciar la partida. En derrota ingresá cuántos puntos se descuentan.</p>
               <p className="muted">Si hay un ganador por abandono o desconexión, se aplican los puntos de victoria y derrota.</p>
               <h2>Patacones ficticios: Freeroll y ELO</h2>

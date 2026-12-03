@@ -417,7 +417,7 @@ export function DailyRankingAdmin({ onDenied }: { onDenied: Denied }) {
       </div>
       <p className="ranking-admin-scope">
         {currency === "ARS"
-          ? "Las mesas reales suman 1 punto por cada $1.000 completos de entrada por jugador, ganen o pierdan. Las partidas por usuario conservan sus puntos asignados."
+          ? "Las mesas reales suman 2 puntos al ganador y 1 al perdedor por cada $1.000 completos de entrada por jugador. Las partidas por usuario conservan sus puntos asignados."
           : "Cuentan las partidas de Patacones ficticios y las mesas gratuitas de Freeroll."}
       </p>
       <RankingAdminBoard
