@@ -1,9 +1,10 @@
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { resolve, join, dirname, basename } from "node:path";
+import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { randomInt, randomUUID } from "node:crypto";
-const backend = resolve("../truco-back");
+const backend = resolve(process.env.TRUCO_BACKEND_ROOT || "../truco-back");
 const require = createRequire(resolve(backend, "package.json"));
 let fixture;
 export function assertTestMail() {
@@ -163,6 +164,8 @@ export async function startBrowserApi(port = 3004) {
     ...process.env,
   };
   const dbUrl = new URL(env.TEST_DATABASE_URL || env.DATABASE_URL);
+  const flashAdmin = process.env.PANEL_FLASH_BROWSER_TEST === "1";
+  if (flashAdmin && !["localhost","127.0.0.1"].includes(dbUrl.hostname)) throw Error("Flash admin browser requires local PostgreSQL");
   const databaseName = process.env.PANEL_BROWSER_DATABASE_NAME || "pulperia_panel_browser_test";
   if (!/^pulperia_panel_browser(?:_[a-z0-9]+)*_test$/.test(databaseName))
     throw new Error("PANEL_BROWSER_DATABASE_NAME debe ser una base aislada pulperia_panel_browser_*_test");
@@ -196,19 +199,28 @@ export async function startBrowserApi(port = 3004) {
   const { configureApp } = require("./dist/bootstrap.js");
   const { EmailProvider } = require("./dist/modules/email/email.provider.js");
   const { Database } = require("./dist/database/database.module.js");
+  const flashSecrets = flashAdmin ? await mkdtemp(join(tmpdir(), "pulperia-panel-flash-")) : null;
+  if (flashSecrets) await Promise.all([
+    writeFile(join(flashSecrets,"cresium_api_key"),"panel-browser-fixture-key"),
+    writeFile(join(flashSecrets,"cresium_secret"),"panel-browser-fixture-secret"),
+    writeFile(join(flashSecrets,"fiat_data_key"),Buffer.alloc(32,7).toString("base64")),
+  ]);
   const config = readConfig({
     DATABASE_URL: dbUrl.toString(),
     ...fixture.config,
     NODE_ENV: "test",
-    LOBBY_ACTIVITY_ENABLED: "1",
+    LOBBY_ACTIVITY_ENABLED: flashAdmin ? "0" : "1",
+    ...(flashSecrets ? {FIAT_DEPOSITS_ENABLED:"1", CRESIUM_COMPANY_ID:"42", CRESIUM_ENVIRONMENT:"sandbox", CRESIUM_SECRETS_DIR:flashSecrets, CRESIUM_WEBHOOK_URL:`http://localhost:${port}/api/fiat/cresium/webhook`} : {}),
     PORT: String(port),
     ADMIN_PANEL_URL: "http://127.0.0.1:5177",
     APP_URL: `http://localhost:${port}`,
-    ALLOWED_ORIGINS: `http://localhost:${port},http://localhost:5177,http://127.0.0.1:5177`,
+    ALLOWED_ORIGINS: `http://localhost:${port},http://localhost:5177,http://127.0.0.1:5177,http://localhost:5175,http://127.0.0.1:5175`,
   });
+  const { CRESIUM_FETCH } = require("./dist/modules/cresium/cresium.module.js");
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CONFIG)
     .useValue(config)
+    .overrideProvider(CRESIUM_FETCH).useValue(() => { throw Error("El runner del panel no permite llamadas bancarias reales"); })
     .overrideProvider(EmailProvider)
     .useValue(fixture.provider)
     .compile();
@@ -218,5 +230,35 @@ export async function startBrowserApi(port = 3004) {
   await app.listen(port, "127.0.0.1");
   testPool = app.get(Database);
   testApp = app;
+  if (flashSecrets) {
+    const close=app.close.bind(app);
+    app.close=async()=>{try {await close();} finally {
+      if (dirname(resolve(flashSecrets))!==resolve(tmpdir())||!basename(flashSecrets).startsWith("pulperia-panel-flash-"))throw Error("Unexpected fixture secrets path");
+      await rm(flashSecrets,{recursive:true,force:true});
+    }};
+  }
   return app;
+}
+
+export async function prepareFlashAdminPlayers() {
+  assertTestMail();
+  const database=(await testPool.query("SELECT current_database() AS name")).rows[0].name;
+  if(process.env.PANEL_FLASH_BROWSER_TEST!=="1"||database!=="pulperia_panel_browser_flash_test")throw Error("Flash admin fixture requires its isolated test database");
+  const {UsersService}=require("./dist/modules/users/users.service.js");
+  const {SessionService}=require("./dist/modules/auth/session.service.js");
+  const users=testApp.get(UsersService),sessions=testApp.get(SessionService);
+  const suffix=randomUUID().slice(0,6);
+  async function account(name,email) {
+    const userId=await users.google({sub:randomUUID(),email,name});
+    const profile=await users.profile(userId,{username:name,avatarId:"paisano"});
+    return {userId,username:profile.username,displayName:profile.displayName,token:(await sessions.create(userId)).accessToken};
+  }
+  const admin=await account("FlashAdmin_"+suffix,"soporte@lapulperia.cloud");
+  const players=[];
+  for(const prefix of ["FlashUno_","FlashDos_","FlashTres_"])players.push(await account(prefix+suffix,prefix+suffix+"@example.test"));
+  return {
+    admin,players,
+    async revoke() {await testPool.query("UPDATE identity.users SET role='user' WHERE id=$1",[admin.userId]);},
+    async auditCount() {return Number((await testPool.query("SELECT count(*) AS n FROM gaming.flash_settings_history")).rows[0].n);},
+  };
 }

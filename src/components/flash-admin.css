@@ -1,0 +1,321 @@
+.flash-admin {
+  display: grid;
+  gap: 22px;
+}
+.flash-admin-heading,
+.flash-admin-section-heading,
+.flash-admin-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.flash-admin-heading h1 {
+  margin: 5px 0 8px;
+}
+.flash-admin-heading p {
+  margin: 0;
+}
+.flash-admin h2 {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: clamp(20px, 2.4vw, 27px);
+  margin: 0;
+}
+.flash-admin h3 {
+  font-size: 17px;
+  font-weight: 400;
+  margin: 24px 0 10px;
+}
+.flash-admin .panel {
+  min-width: 0;
+  padding: clamp(18px, 3vw, 30px);
+}
+.flash-admin-overview > .flash-admin-section-heading {
+  margin-bottom: 20px;
+}
+.flash-admin-overview .muted,
+.flash-admin-editor > .muted,
+.flash-admin-restrictions > .muted {
+  line-height: 1.7;
+}
+.flash-admin-metrics,
+.flash-admin-financials {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+.flash-admin-metrics {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.flash-admin-metrics > div {
+  padding: 15px;
+  border: 1px solid #c5ad6e40;
+  border-radius: 9px;
+  background: #14291f;
+}
+.flash-admin dt {
+  color: #c8c8ad;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.flash-admin dd {
+  margin: 5px 0 0;
+  color: #f3d294;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.flash-admin-metrics dd {
+  font-size: 27px;
+}
+.flash-admin-stakes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding-block: 6px 12px;
+}
+.flash-admin-stakes article {
+  border-top: 2px solid #bc9b59;
+  background: #183025;
+  padding: 15px;
+  border-radius: 2px 2px 8px 8px;
+}
+.flash-admin-stakes h3 {
+  margin: 0 0 12px;
+  color: #edd09a;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.flash-admin-stakes p {
+  margin: 5px 0;
+  color: #bfc6ad;
+  font-size: 13px;
+}
+.flash-admin-stakes strong {
+  color: #f0e2c0;
+  font-weight: 400;
+}
+.flash-admin-financials {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.flash-admin-financials > div {
+  min-width: 0;
+  border-top: 1px solid #bfa26640;
+  padding: 14px 0;
+}
+.flash-admin-financials dd {
+  font-size: 22px;
+}
+.flash-admin-financials > div:last-child {
+  grid-column: 1/-1;
+  background: #d7b36a0b;
+  padding: 16px;
+  border-radius: 0 0 7px 7px;
+}
+.flash-admin-financials .negative {
+  color: #f1b5a5;
+}
+.flash-admin-editor fieldset {
+  margin: 26px 0;
+  padding: 23px 0 0;
+  border-top: 1px solid #c5ad6e40;
+}
+.flash-admin-editor legend {
+  padding: 0 10px 0 0;
+  color: #e6cb8f;
+  font-size: 18px;
+  font-weight: 400;
+}
+.flash-admin-editor fieldset > .muted {
+  margin: 0 0 17px;
+}
+.flash-admin-probabilities {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.flash-admin-probabilities label {
+  margin: 0;
+  color: #e7d5a7;
+}
+.flash-admin-percent-input {
+  display: block;
+  position: relative;
+}
+.flash-admin-percent-input input {
+  font-size: 17px;
+  padding-right: 31px;
+  font-variant-numeric: tabular-nums;
+}
+.flash-admin-percent-input > span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #aaa98c;
+}
+.flash-admin-total {
+  color: #bde3b6;
+  background: #142c21;
+  border: 1px solid #76a57040;
+  border-radius: 7px;
+  padding: 10px 14px;
+  margin-bottom: 0;
+}
+.flash-admin-total.invalid {
+  color: #f1c298;
+  border-color: #b8975c70;
+}
+.flash-admin-total small {
+  display: block;
+  margin-top: 4px;
+  color: #d1c4a6;
+}
+.flash-admin-search-results,
+.flash-admin-selected {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.flash-admin-search-results {
+  max-height: 310px;
+  overflow-y: auto;
+  border: 1px solid #ba9b5d55;
+  border-radius: 8px;
+  padding: 7px;
+  background: #10271d;
+}
+.flash-admin-search-results button,
+.flash-admin-selected li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+}
+.flash-admin-search-results button {
+  min-height: 55px;
+  margin: 3px 0;
+}
+.flash-admin-search-results button > span:first-child,
+.flash-admin-selected li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.flash-admin-search-results button > span:last-child,
+.flash-admin-selected button {
+  flex: none;
+}
+.flash-admin-search-results strong,
+.flash-admin-selected strong {
+  color: #f0e1bb;
+  font-weight: 400;
+}
+.flash-admin-search-results small,
+.flash-admin-selected small {
+  display: block;
+  color: #bdc7ad;
+}
+.flash-admin-list-heading {
+  margin-top: 24px;
+}
+.flash-admin-list-heading h3 {
+  margin: 0;
+}
+.flash-admin-list-heading > span {
+  color: #c6b98b;
+  font-size: 13px;
+}
+.flash-admin-selected {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.flash-admin-selected li {
+  border: 1px solid #c1a86c4d;
+  border-radius: 8px;
+  background: #1b3427;
+}
+.flash-admin-selected button {
+  min-height: 44px;
+  padding: 8px;
+  color: #e3c58a;
+  font-size: 13px;
+}
+.flash-admin-save {
+  padding-top: 18px;
+  border-top: 1px solid #c5ad6e40;
+}
+.flash-admin-save p {
+  color: #c9c5a5;
+}
+.flash-admin-save > div {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.flash-admin-save button {
+  min-height: 46px;
+}
+.flash-admin-feedback {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #a6bd794d;
+  border-radius: 8px;
+  background: #1e3829;
+  color: #e5e4c0;
+  line-height: 1.6;
+}
+.flash-admin-feedback.error {
+  border-color: #cf947c66;
+  background: #432d25;
+  color: #f5d4bc;
+}
+@media (max-width: 1000px) {
+  .flash-admin-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .flash-admin-stakes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flash-admin-probabilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .flash-admin-heading > button {
+    width: 100%;
+  }
+  .flash-admin-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flash-admin-probabilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flash-admin-selected,
+  .flash-admin-financials {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flash-admin-save > div {
+    flex-direction: column;
+  }
+  .flash-admin-section-heading small {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 390px) {
+  .flash-admin-stakes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flash-admin-search-results button {
+    align-items: flex-start;
+  }
+  .flash-admin-search-results button > span:last-child {
+    font-size: 12px;
+  }
+}
