@@ -19,7 +19,8 @@ if (process.env.PANEL_BROWSER_SKIP_BACKEND_BUILD !== "1") execFileSync(
   ],
   { stdio: "inherit" },
 );
-if (process.argv[2] === "verify-flash-admin") process.env.PANEL_FLASH_BROWSER_TEST = "1";
+if (["verify-flash-admin","verify-flash-history"].includes(process.argv[2])) process.env.PANEL_FLASH_BROWSER_TEST = "1";
+if (process.argv[2] === "verify-flash-history") process.env.PANEL_FLASH_HISTORY_BROWSER_TEST = "1";
 const app = await startBrowserApi();
 let vite, browser;
 try {
@@ -36,7 +37,10 @@ try {
   });
   await vite.listen();
   browser = await chromium.launch();
-  if (process.argv[2] === "verify-flash-admin") {
+  if (process.argv[2] === "verify-flash-history") {
+    const {verifyFlashHistory}=await import("./verify-flash-history.mjs");
+    await verifyFlashHistory(browser,"http://127.0.0.1:5177");
+  } else if (process.argv[2] === "verify-flash-admin") {
     const { verifyFlashAdmin } = await import("./verify-flash-admin.mjs");
     await verifyFlashAdmin(browser,"http://127.0.0.1:5177");
   } else if (process.argv[2] === "verify-login-limit") {

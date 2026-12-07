@@ -14,6 +14,7 @@ import {
   parseFlashProbabilities,
 } from "../flash-admin.mjs";
 import "./flash-admin.css";
+import { FlashHistory } from "./FlashHistory";
 
 type Denied = (status: 401 | 403) => void;
 type Draft = { percentages: string[]; players: FlashPlayer[] };
@@ -404,6 +405,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
           )}
         </section>
       )}
+      <FlashHistory onDenied={onDenied} />
       {draft && settings && (
         <form
           className="panel flash-admin-editor"

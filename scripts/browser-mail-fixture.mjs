@@ -167,6 +167,8 @@ export async function startBrowserApi(port = 3004) {
   const flashAdmin = process.env.PANEL_FLASH_BROWSER_TEST === "1";
   if (flashAdmin && !["localhost","127.0.0.1"].includes(dbUrl.hostname)) throw Error("Flash admin browser requires local PostgreSQL");
   const databaseName = process.env.PANEL_BROWSER_DATABASE_NAME || "pulperia_panel_browser_test";
+  if (process.env.PANEL_FLASH_HISTORY_BROWSER_TEST === "1" && (!flashAdmin || databaseName !== "pulperia_panel_browser_flash_history_test"))
+    throw Error("Flash history background fixture requires its dedicated test database");
   if (!/^pulperia_panel_browser(?:_[a-z0-9]+)*_test$/.test(databaseName))
     throw new Error("PANEL_BROWSER_DATABASE_NAME debe ser una base aislada pulperia_panel_browser_*_test");
   dbUrl.pathname = "/" + databaseName;
@@ -217,13 +219,18 @@ export async function startBrowserApi(port = 3004) {
     ALLOWED_ORIGINS: `http://localhost:${port},http://localhost:5177,http://127.0.0.1:5177,http://localhost:5175,http://127.0.0.1:5175`,
   });
   const { CRESIUM_FETCH } = require("./dist/modules/cresium/cresium.module.js");
-  const module = await Test.createTestingModule({ imports: [AppModule] })
+  const builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CONFIG)
     .useValue(config)
     .overrideProvider(CRESIUM_FETCH).useValue(() => { throw Error("El runner del panel no permite llamadas bancarias reales"); })
     .overrideProvider(EmailProvider)
     .useValue(fixture.provider)
-    .compile();
+    ;
+  if (process.env.PANEL_FLASH_HISTORY_BROWSER_TEST === "1") {
+    const { RealtimeService } = require("./dist/modules/realtime/realtime.module.js");
+    builder.overrideProvider(RealtimeService).useValue({});
+  }
+  const module = await builder.compile();
   const app = configureApp(
     module.createNestApplication({ logger: false, rawBody: true }),
   );
@@ -261,4 +268,10 @@ export async function prepareFlashAdminPlayers() {
     async revoke() {await testPool.query("UPDATE identity.users SET role='user' WHERE id=$1",[admin.userId]);},
     async auditCount() {return Number((await testPool.query("SELECT count(*) AS n FROM gaming.flash_settings_history")).rows[0].n);},
   };
+}
+
+export async function prepareFlashHistoryFixture() {
+  assertTestMail();
+  const {createFlashHistoryFixture}=await import("./flash-history-fixture.mjs");
+  return createFlashHistoryFixture(testApp,testPool,backend);
 }

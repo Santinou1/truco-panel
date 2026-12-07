@@ -44,3 +44,32 @@ export type FlashSaveBody = {
   probabilities: FlashProbability[];
   restrictedUserIds: string[];
 };
+
+export type FlashHistoryPlayer = Omit<FlashPlayer, "displayName"> & {
+  displayName: string | null;
+};
+export type FlashHistoryMatch = {
+  matchId: string;
+  createdAt: string;
+  closedAt: string | null;
+  status: "active" | "finished" | "cancelled";
+  potStatus: "funded" | "settled" | "refunded";
+  players: FlashHistoryPlayer[];
+  entryFeeMinor: string;
+  multiplierBps: number | null;
+  prizeMinor: string | null;
+  winnerUserId: string | null;
+  payoutMinor: string | null;
+};
+export type FlashHistoryData = {
+  scope: { companyId: string | null; environment: "sandbox" | "production" };
+  limit: number;
+  total: string;
+  nextCursor: string | null;
+  matches: FlashHistoryMatch[];
+  stats: {
+    totalDraws: string;
+    unknownDraws: string;
+    byMultiplier: { multiplierBps: number; appearances: string }[];
+  };
+};

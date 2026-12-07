@@ -137,3 +137,11 @@ La sección **Truco Flash**, exclusiva del superadministrador, muestra jugadores
 En **Configuración de las próximas partidas** se editan los cinco bonus (×1.5, ×2, ×3, ×5 y ×10), con hasta dos decimales y suma exacta de 100%. Un 0% desactiva un bonus. Buscá usuarios reales para incluirlos en la lista de exclusión mutua: no podrán enfrentarse entre sí en Flash, pero sí contra usuarios que estén fuera. No bloquea sus cuentas ni modifica partidas del salón. **Guardar cambios** aplica porcentajes y lista en una sola operación; los nuevos sorteos, incluidas búsquedas todavía en espera, usan la configuración nueva. Las partidas iniciadas conservan sus condiciones.
 
 **Actualizar resumen** conserva el borrador. Un conflicto de versión también lo conserva y ofrece **Descartar borrador y recargar**. Ante una respuesta incierta, **Reintentar guardado** confirma la misma operación con su clave y contenido originales en memoria, sin duplicarla ni guardar secretos en el navegador. La API valida permisos vigentes en consultas y guardados.
+
+## Historial de Truco Flash
+
+**Historial de Truco Flash** muestra ambos participantes con sus nombres históricos, la entrada por jugador, el multiplicador guardado, el estado, el ganador y el premio neto confirmado en la liquidación. Un pago pendiente aparece como —; un multiplicador ausente aparece como **No registrado**. No se estima un pago a partir del premio potencial.
+
+Las cinco tarjetas cuentan sorteos de todas las partidas del proveedor actual, incluidas activas, finalizadas y canceladas; excluyen búsquedas en espera. **Frecuencia observada** usa ese total, también cuando hay sorteos sin multiplicador registrado, cuyo conteo se informa aparte. Es información histórica; los porcentajes para próximos sorteos se siguen editando en Configuración. Los conteos y sus porcentajes se procesan como enteros BigInt, sin perder precisión. Sin sorteos se muestran conteos0 y frecuencia—; sin proveedor configurado el historial figura como no disponible.
+
+**Siguiente** y **Anterior** recorren páginas mediante un cursor estable. **Actualizar historial** vuelve a la primera página y conserva el borrador de configuración. Las consultas requieren el rol vigente de superadministrador y no modifican saldos, premios ni partidas.
