@@ -3,6 +3,7 @@ import { AssignedMatchesAdmin } from "./components/AssignedMatchesAdmin";
 import { DailyRankingAdmin } from "./components/DailyRankingAdmin";
 import { LobbyActivityAdmin } from "./components/LobbyActivityAdmin";
 import { FiatGamesAdmin } from "./components/FiatGamesAdmin";
+import { FlashAdmin } from "./components/FlashAdmin";
 import { FiatTransfersAdmin } from "./components/FiatTransfersAdmin";
 import { ReferralsAdmin } from "./components/ReferralsAdmin";
 import { SupportAdmin } from "./components/SupportAdmin";
@@ -16,7 +17,7 @@ import type { User } from "./types";
 
 export function App() {
   const [section, setSection] = useState<
-    "catalog" | "tournaments" | "assigned-matches" | "ranking" | "lobby" | "fiat-games" | "fiat-transfers" | "referrals" | "support" | "announcements"
+    "catalog" | "tournaments" | "assigned-matches" | "ranking" | "lobby" | "flash" | "fiat-games" | "fiat-transfers" | "referrals" | "support" | "announcements"
   >("catalog");
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
@@ -144,6 +145,12 @@ export function App() {
                   Actividad del salón
                 </button>
                 <button
+                  aria-current={section === "flash" ? "page" : undefined}
+                  onClick={() => setSection("flash")}
+                >
+                  Truco Flash
+                </button>
+                <button
                   aria-current={section === "fiat-games" ? "page" : undefined}
                   onClick={() => setSection("fiat-games")}
                 >
@@ -255,6 +262,8 @@ export function App() {
               <AssignedMatchesAdmin key={user.id} gameUrl={gameUrl} onDenied={denied} />
             ) : section === "lobby" ? (
               <LobbyActivityAdmin key={user.id} onDenied={denied} />
+            ) : section === "flash" ? (
+              <FlashAdmin key={user.id} onDenied={denied} />
             ) : section === "fiat-games" ? (
               <FiatGamesAdmin key={user.id} onDenied={denied} />
             ) : section === "fiat-transfers" ? (

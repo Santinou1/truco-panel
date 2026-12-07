@@ -1,4 +1,5 @@
 import { createServer } from "vite";
+import { resolve } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -7,16 +8,19 @@ import { startBrowserApi } from "./browser-mail-fixture.mjs";
 import { verifyAdmin } from "./verify-admin.mjs";
 import { verifyLoginLimit } from "./verify-login-limit.mjs";
 
-// Builds the shared API, then uses its own database and an in-memory mail provider.
-execFileSync(
+const backend = resolve(process.env.TRUCO_BACKEND_ROOT || "../truco-back");
+// Builds the shared API unless the coordinating runner already verified this exact build.
+if (process.env.PANEL_BROWSER_SKIP_BACKEND_BUILD !== "1") execFileSync(
   process.execPath,
   [
-    "../truco-back/node_modules/typescript/bin/tsc",
+    resolve(backend,"node_modules/typescript/bin/tsc"),
     "-p",
-    "../truco-back/tsconfig.json",
+    resolve(backend,"tsconfig.json"),
   ],
   { stdio: "inherit" },
 );
+if (["verify-flash-admin","verify-flash-history"].includes(process.argv[2])) process.env.PANEL_FLASH_BROWSER_TEST = "1";
+if (process.argv[2] === "verify-flash-history") process.env.PANEL_FLASH_HISTORY_BROWSER_TEST = "1";
 const app = await startBrowserApi();
 let vite, browser;
 try {
@@ -33,7 +37,13 @@ try {
   });
   await vite.listen();
   browser = await chromium.launch();
-  if (process.argv[2] === "verify-login-limit") {
+  if (process.argv[2] === "verify-flash-history") {
+    const {verifyFlashHistory}=await import("./verify-flash-history.mjs");
+    await verifyFlashHistory(browser,"http://127.0.0.1:5177");
+  } else if (process.argv[2] === "verify-flash-admin") {
+    const { verifyFlashAdmin } = await import("./verify-flash-admin.mjs");
+    await verifyFlashAdmin(browser,"http://127.0.0.1:5177");
+  } else if (process.argv[2] === "verify-login-limit") {
     console.log(JSON.stringify(await verifyLoginLimit(browser, "http://127.0.0.1:5177"), null, 2));
   } else {
   const page = await browser.newPage();
