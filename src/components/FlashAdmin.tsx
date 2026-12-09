@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, message } from "../api";
 import type {
   FlashAdminData,
+  FlashAvailabilityBody,
   FlashPlayer,
   FlashSaveBody,
   FlashSettings,
@@ -15,6 +16,8 @@ import {
 } from "../flash-admin.mjs";
 import "./flash-admin.css";
 import { FlashHistory } from "./FlashHistory";
+import { FlashAvailability } from "./FlashAvailability";
+import { flashAvailability, newerFlashSettings, sameFlashPolicy } from "../flash-availability.mjs";
 
 type Denied = (status: 401 | 403) => void;
 type Draft = { percentages: string[]; players: FlashPlayer[] };
@@ -25,6 +28,7 @@ type Lookup = {
   error?: string;
 };
 const endpoint = "/admin/flash";
+const policyConflictMessage = "La configuración cambió en otra sesión. Conservamos tu borrador. Descartá y recargá la versión vigente antes de volver a guardar.";
 const count = new Intl.NumberFormat("es-AR");
 const date = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium",
@@ -56,6 +60,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
   const totalId = useId();
   const [data, setData] = useState<FlashAdminData | null>(null);
   const [settings, setSettings] = useState<FlashSettings | null>(null);
+  const [latestSettings, setLatestSettings] = useState<FlashSettings | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [knownVersion, setKnownVersion] = useState(0);
   const [error, setError] = useState("");
@@ -65,16 +70,24 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [availabilityBusy, setAvailabilityBusy] = useState(false);
+  const [availabilityUncertain, setAvailabilityUncertain] = useState(false);
+  const [availabilityNeedsRefresh, setAvailabilityNeedsRefresh] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilityNotice, setAvailabilityNotice] = useState("");
   const [search, setSearch] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [searchAttempt, retrySearch] = useState(0);
   const saving = useRef(false);
   const readingLock = useRef(false);
   const pending = useRef<{ key: string; body: FlashSaveBody } | null>(null);
+  const availabilityPending = useRef<{ key: string; body: FlashAvailabilityBody } | null>(null);
+  const latestSettingsRef = useRef<FlashSettings | null>(null);
+  const baselineRef = useRef<FlashSettings | null>(null);
   const mounted = useRef(true);
   const searchInput = useRef<HTMLInputElement>(null);
   const suggestions = useRef<HTMLUListElement>(null);
-  const frozen = busy || uncertain;
+  const frozen = busy || uncertain || availabilityBusy || availabilityUncertain;
   const parsed = parseFlashProbabilities(draft?.percentages ?? []);
   const dirty =
     !!draft &&
@@ -92,16 +105,38 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
   const currentLookup = searchActive && lookup?.query === query ? lookup : null;
   const selected = new Set(draft?.players.map((player) => player.userId));
 
+  const receiveSettings = useCallback((incoming: FlashSettings, replaceDraft = false) => {
+    const latest = newerFlashSettings(latestSettingsRef.current,incoming) as FlashSettings;
+    latestSettingsRef.current = latest;
+    setLatestSettings(latest);
+    setKnownVersion(current => Math.max(current,latest.version));
+    if (replaceDraft || !baselineRef.current) {
+      baselineRef.current = latest;
+      setSettings(latest);
+      setDraft(toDraft(latest));
+      setConflict(false);
+    } else if (sameFlashPolicy(baselineRef.current,latest)) {
+      // A pure availability change can safely advance the draft's CAS version.
+      // Its field values and any uncertain operation body remain untouched.
+      baselineRef.current = latest;
+      setSettings(latest);
+      setConflict(false);
+      setError(current => current === policyConflictMessage ? "" : current);
+    } else {
+      setConflict(true);
+      setError(policyConflictMessage);
+    }
+    return latest;
+  }, []);
+
   useEffect(() => {
     mounted.current = true;
     let active = true;
     void api<FlashAdminData>(endpoint)
       .then((value) => {
         if (!active) return;
-        setData(value);
-        setSettings(value.settings);
-        setDraft(toDraft(value.settings));
-        setKnownVersion(value.settings.version);
+        const latest = receiveSettings(value.settings,true);
+        setData({...value,settings:latest});
       })
       .catch((cause) => {
         if (!active) return;
@@ -119,7 +154,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
       active = false;
       mounted.current = false;
     };
-  }, [onDenied]);
+  }, [onDenied,receiveSettings]);
 
   useEffect(() => {
     if (!searchActive) return;
@@ -148,7 +183,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
   }, [searchActive, query, searchAttempt, onDenied]);
 
   async function refresh(replaceDraft: boolean) {
-    if (readingLock.current || saving.current || uncertain) return;
+    if (readingLock.current || saving.current || pending.current || availabilityPending.current) return;
     readingLock.current = true;
     setReading(true);
     setError("");
@@ -156,13 +191,11 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
     try {
       const value = await api<FlashAdminData>(endpoint);
       if (!mounted.current) return;
-      setData(value);
-      setKnownVersion((current) => Math.max(current, value.settings.version));
+      const latest = receiveSettings(value.settings,replaceDraft);
+      setData({...value,settings:latest});
+      setAvailabilityNeedsRefresh(false);
+      setAvailabilityError("");
       if (replaceDraft || !settings) {
-        setSettings(value.settings);
-        setDraft(toDraft(value.settings));
-        setKnownVersion(value.settings.version);
-        setConflict(false);
         setSearch("");
         setLookup(null);
         setNotice("Se cargó la configuración guardada.");
@@ -183,7 +216,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving.current || readingLock.current || !settings || !draft) return;
+    if (saving.current || readingLock.current || availabilityPending.current || availabilityNeedsRefresh || !settings || !draft) return;
     if (!pending.current) {
       if (parsed.error || !parsed.probabilities || conflict) {
         setError(
@@ -194,7 +227,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
       pending.current = {
         key: crypto.randomUUID(),
         body: {
-          expectedVersion: settings.version,
+          expectedVersion: baselineRef.current!.version,
           probabilities: parsed.probabilities.map((row) => ({
             multiplierBps: row.multiplierBps,
             probabilityBps: row.probabilityBps!,
@@ -219,10 +252,9 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
       if (!mounted.current) return;
       pending.current = null;
       setUncertain(false);
-      setConflict(false);
-      setSettings(value);
-      setDraft(toDraft(value));
-      setKnownVersion((current) => Math.max(current, value.version));
+      receiveSettings(value,true);
+      setAvailabilityNeedsRefresh(false);
+      setAvailabilityError("");
       setNotice(
         "Cambios guardados. Las nuevas partidas usarán esta configuración.",
       );
@@ -238,9 +270,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
         pending.current = null;
         setUncertain(false);
         setConflict(true);
-        setError(
-          "La configuración cambió en otra sesión. Conservamos tu borrador. Descartá y recargá la versión vigente antes de volver a guardar.",
-        );
+        setError(policyConflictMessage);
       } else if (
         !(cause instanceof ApiError) ||
         cause.status === 0 ||
@@ -259,6 +289,66 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
     } finally {
       saving.current = false;
       if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function changeAvailability() {
+    if (saving.current || readingLock.current || pending.current) return;
+    if (!availabilityPending.current) {
+      const current = latestSettingsRef.current;
+      const enabled = flashAvailability(current);
+      if (enabled === null || !current || availabilityNeedsRefresh) return;
+      availabilityPending.current = {key:crypto.randomUUID(),body:{enabled:!enabled,expectedVersion:current.version}};
+    }
+    const operation = availabilityPending.current;
+    saving.current = true;
+    setAvailabilityBusy(true);
+    setAvailabilityError("");
+    setAvailabilityNotice("");
+    try {
+      const value = await api<FlashSettings>(endpoint+"/availability",operation.body,operation.key);
+      if (!mounted.current) return;
+      availabilityPending.current = null;
+      setAvailabilityUncertain(false);
+      setAvailabilityNeedsRefresh(false);
+      const latest = receiveSettings(value);
+      const availability = flashAvailability(latest);
+      setAvailabilityNotice(availability === null ? "Estado no disponible. Actualizá para volver a consultarlo."
+        : availability ? "Truco Flash activado."
+          : "Truco Flash en mantenimiento. Las búsquedas en espera se cancelaron sin cobrar entrada.");
+    } catch (cause) {
+      if (!mounted.current) return;
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+        availabilityPending.current = null;
+        setAvailabilityUncertain(false);
+        onDenied(cause.status);
+      } else if (cause instanceof ApiError && cause.status === 409) {
+        availabilityPending.current = null;
+        setAvailabilityUncertain(false);
+        setAvailabilityNeedsRefresh(true);
+        try {
+          const value = await api<FlashAdminData>(endpoint);
+          if (!mounted.current) return;
+          const latest = receiveSettings(value.settings);
+          setData({...value,settings:latest});
+          setAvailabilityNeedsRefresh(false);
+          setAvailabilityError("El estado cambió en otra sesión. Se actualizó el estado guardado; tu borrador de porcentajes y usuarios se conserva.");
+        } catch (readError) {
+          if (!mounted.current) return;
+          if (readError instanceof ApiError && (readError.status === 401 || readError.status === 403)) onDenied(readError.status);
+          else setAvailabilityError("El estado cambió en otra sesión. Actualizá el estado antes de volver a cambiarlo; tu borrador se conserva.");
+        }
+      } else if (!(cause instanceof ApiError) || cause.status === 0 || cause.status === 408 || cause.status >= 500) {
+        setAvailabilityUncertain(true);
+        setAvailabilityError("No pudimos confirmar el cambio de estado. Reintentá para confirmar la misma operación; tu borrador se conserva.");
+      } else {
+        availabilityPending.current = null;
+        setAvailabilityUncertain(false);
+        setAvailabilityError(message(cause));
+      }
+    } finally {
+      saving.current = false;
+      if (mounted.current) setAvailabilityBusy(false);
     }
   }
 
@@ -290,7 +380,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
         <button
           type="button"
           onClick={() => void refresh(false)}
-          disabled={loading || reading || busy || uncertain}
+          disabled={loading || reading || frozen}
         >
           {reading ? "Actualizando…" : "Actualizar resumen"}
         </button>
@@ -315,6 +405,12 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
           Reintentar consulta
         </button>
       )}
+      <FlashAvailability enabled={flashAvailability(latestSettings)} version={latestSettings?.version}
+        loading={loading} reading={reading} busy={availabilityBusy} blocked={busy || uncertain}
+        uncertain={availabilityUncertain} needsRefresh={availabilityNeedsRefresh}
+        error={availabilityError} notice={availabilityNotice}
+        onToggle={() => void changeAvailability()} onRetry={() => void changeAvailability()}
+        onRefresh={() => void refresh(false)} />
       {overview && (
         <section
           className="panel flash-admin-overview"
@@ -638,7 +734,7 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
             <div>
               <button
                 type="button"
-                disabled={busy || reading || uncertain}
+                disabled={frozen || reading}
                 onClick={() => void refresh(true)}
               >
                 Descartar borrador y recargar
@@ -649,6 +745,9 @@ export function FlashAdmin({ onDenied }: { onDenied: Denied }) {
                 disabled={
                   busy ||
                   reading ||
+                  availabilityBusy ||
+                  availabilityUncertain ||
+                  availabilityNeedsRefresh ||
                   (!uncertain && (!!parsed.error || !dirty || conflict))
                 }
               >

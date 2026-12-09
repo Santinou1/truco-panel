@@ -1,0 +1,70 @@
+.flash-availability-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 22px;
+}
+.flash-availability-row > div {
+  min-width: 0;
+}
+.flash-availability-state {
+  display: block;
+  margin-top: 5px;
+  color: #f0cf89;
+  font-weight: 400;
+}
+.flash-availability-state[data-state="unknown"] {
+  color: #bdc4b4;
+}
+.flash-availability-state[data-state="active"] {
+  color: #b4e0b5;
+}
+.flash-availability .muted {
+  line-height: 1.7;
+}
+.flash-availability .flash-availability-switch {
+  flex: none;
+  position: relative;
+  width: 72px;
+  height: 44px;
+  min-height: 44px;
+  padding: 5px;
+  border: 1px solid #bea566;
+  border-radius: 24px;
+  background: #29372b;
+}
+.flash-availability-switch > span {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #c3c8b1;
+  transition: transform 160ms ease, background-color 160ms ease;
+}
+.flash-availability .flash-availability-switch[aria-checked="true"] {
+  background: #2f6540;
+  border-color: #a1ce8b;
+}
+.flash-availability-switch[aria-checked="true"] > span {
+  transform: translateX(28px);
+  background: #e9d79e;
+}
+.flash-availability-switch:focus-visible {
+  outline: 3px solid #efd082;
+  outline-offset: 4px;
+}
+.flash-availability-switch:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+}
+@media (max-width: 480px) {
+  .flash-availability .flash-admin-section-heading > button {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash-availability-switch > span {
+    transition: none;
+  }
+}

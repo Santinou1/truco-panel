@@ -9,6 +9,7 @@ export type FlashProbability = {
 };
 export type FlashSettings = {
   version: number;
+  enabled?: boolean;
   probabilities: FlashProbability[];
   restrictedPlayers: FlashPlayer[];
   updatedAt: string;
@@ -43,6 +44,11 @@ export type FlashSaveBody = {
   expectedVersion: number;
   probabilities: FlashProbability[];
   restrictedUserIds: string[];
+};
+
+export type FlashAvailabilityBody = {
+  enabled: boolean;
+  expectedVersion: number;
 };
 
 export type FlashHistoryPlayer = Omit<FlashPlayer, "displayName"> & {
