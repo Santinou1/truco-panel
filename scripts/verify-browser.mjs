@@ -7,8 +7,10 @@ import { execFileSync } from "node:child_process";
 import { startBrowserApi } from "./browser-mail-fixture.mjs";
 import { verifyAdmin } from "./verify-admin.mjs";
 import { verifyLoginLimit } from "./verify-login-limit.mjs";
+import { configurePanelBrowserMode } from "./panel-browser-mode.mjs";
 
 const backend = resolve(process.env.TRUCO_BACKEND_ROOT || "../truco-back");
+configurePanelBrowserMode(process.argv[2],process.env);
 // Builds the shared API unless the coordinating runner already verified this exact build.
 if (process.env.PANEL_BROWSER_SKIP_BACKEND_BUILD !== "1") execFileSync(
   process.execPath,
@@ -19,8 +21,6 @@ if (process.env.PANEL_BROWSER_SKIP_BACKEND_BUILD !== "1") execFileSync(
   ],
   { stdio: "inherit" },
 );
-if (["verify-flash-admin","verify-flash-history"].includes(process.argv[2])) process.env.PANEL_FLASH_BROWSER_TEST = "1";
-if (process.argv[2] === "verify-flash-history") process.env.PANEL_FLASH_HISTORY_BROWSER_TEST = "1";
 const app = await startBrowserApi();
 let vite, browser;
 try {
@@ -37,7 +37,10 @@ try {
   });
   await vite.listen();
   browser = await chromium.launch();
-  if (process.argv[2] === "verify-flash-history") {
+  if (process.argv[2] === "verify-flash-availability") {
+    const {verifyFlashAvailability}=await import("./verify-flash-availability.mjs");
+    await verifyFlashAvailability(browser,"http://127.0.0.1:5177");
+  } else if (process.argv[2] === "verify-flash-history") {
     const {verifyFlashHistory}=await import("./verify-flash-history.mjs");
     await verifyFlashHistory(browser,"http://127.0.0.1:5177");
   } else if (process.argv[2] === "verify-flash-admin") {

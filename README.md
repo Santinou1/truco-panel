@@ -136,6 +136,8 @@ La sección **Truco Flash**, exclusiva del superadministrador, muestra jugadores
 
 En **Configuración de las próximas partidas** se editan los cinco bonus (×1.5, ×2, ×3, ×5 y ×10), con hasta dos decimales y suma exacta de 100%. Un 0% desactiva un bonus. Buscá usuarios reales para incluirlos en la lista de exclusión mutua: no podrán enfrentarse entre sí en Flash, pero sí contra usuarios que estén fuera. No bloquea sus cuentas ni modifica partidas del salón. **Guardar cambios** aplica porcentajes y lista en una sola operación; los nuevos sorteos, incluidas búsquedas todavía en espera, usan la configuración nueva. Las partidas iniciadas conservan sus condiciones.
 
+**Disponibilidad de Truco Flash** permite activar o desactivar el modo con un switch independiente. Al desactivar, las búsquedas que esperan rival se cancelan sin cobrar entradas; las partidas ya creadas, incluida la ruleta, continúan. El cambio se confirma con el servidor y conserva cualquier borrador de porcentajes o usuarios, incluso si está incompleto. Si otro administrador cambió esa política, el borrador queda protegido hasta revisarlo. Ante una respuesta incierta, **Reintentar cambio de estado** confirma la misma operación; mientras tanto se bloquean otros guardados. **Estado no disponible** permite actualizar sin asumir si Flash está activo o en mantenimiento.
+
 **Actualizar resumen** conserva el borrador. Un conflicto de versión también lo conserva y ofrece **Descartar borrador y recargar**. Ante una respuesta incierta, **Reintentar guardado** confirma la misma operación con su clave y contenido originales en memoria, sin duplicarla ni guardar secretos en el navegador. La API valida permisos vigentes en consultas y guardados.
 
 ## Historial de Truco Flash
