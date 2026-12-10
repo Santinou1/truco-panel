@@ -37,6 +37,14 @@ export async function testFreeMatchState(roomId) {
   return {room,balances};
 }
 
+export async function createTestFreeMatchPortalAccount(ownerId, adminId) {
+  assertTestMail();
+  const { ReferralsService } = require("./dist/modules/referrals/referrals.service.js");
+  const { PortalAuthService } = require("./dist/modules/referral-portal/portal-auth.service.js");
+  const {code} = await testApp.get(ReferralsService).createCode(ownerId);
+  return testApp.get(PortalAuthService).invite(adminId,randomUUID(),{code,email:"partidas-portal-"+randomUUID()+"@example.test",premium:false});
+}
+
 export async function createTestReferralOwner() {
   assertTestMail();
   const { UsersService } = require("./dist/modules/users/users.service.js");
