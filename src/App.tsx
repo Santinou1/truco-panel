@@ -17,7 +17,7 @@ import type { User } from "./types";
 
 export function App() {
   const [section, setSection] = useState<
-    "catalog" | "tournaments" | "assigned-matches" | "ranking" | "lobby" | "flash" | "fiat-games" | "fiat-transfers" | "referrals" | "support" | "announcements"
+    "catalog" | "tournaments" | "assigned-matches" | "free-matches" | "ranking" | "lobby" | "flash" | "fiat-games" | "fiat-transfers" | "referrals" | "support" | "announcements"
   >("catalog");
   const [user, setUser] = useState<User | null>(null);
   const [booting, setBooting] = useState(true);
@@ -168,6 +168,7 @@ export function App() {
                 >
                   Referidos
                 </button>
+                <button aria-current={section === "free-matches" ? "page" : undefined} onClick={() => setSection("free-matches")}>Crear partida gratis</button>
                 <button
                   aria-current={section === "support" ? "page" : undefined}
                   onClick={() => setSection("support")}
@@ -269,7 +270,9 @@ export function App() {
             ) : section === "fiat-transfers" ? (
               <FiatTransfersAdmin key={user.id} onDenied={denied} />
             ) : section === "referrals" ? (
-              <ReferralsAdmin key={user.id} userId={user.id} onDenied={denied} />
+              <ReferralsAdmin key={user.id} userId={user.id} onDenied={denied} onCreateMatch={() => setSection("free-matches")} />
+            ) : section === "free-matches" ? (
+              <AssignedMatchesAdmin key={user.id + ":free"} gameUrl={gameUrl} onDenied={denied} free />
             ) : section === "support" ? (
               <SupportAdmin key={user.id} onDenied={denied} />
             ) : section === "tournaments" ? (
