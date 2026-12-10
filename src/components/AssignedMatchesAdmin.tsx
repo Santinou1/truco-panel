@@ -203,12 +203,16 @@ export function AssignedMatchesAdmin({
   gameUrl,
   onDenied,
   free = false,
+  embedded = false,
 }: {
   gameUrl: string;
   onDenied: Denied;
   free?: boolean;
+  embedded?: boolean;
 }) {
   const endpoint = free ? "/admin/referrals/matches" : "/admin/assigned-matches";
+  const Container = embedded ? "div" : "main";
+  const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
   const [two, setTwo] = useState<Player | null>(null);
   const [target, setTarget] = useState<MatchRules["target"]>(30);
@@ -286,14 +290,14 @@ export function AssignedMatchesAdmin({
   }
 
   return (
-    <main className="page">
+    <Container className={embedded ? undefined : "page"}>
       <section
         className="panel assigned-matches"
         aria-labelledby="assigned-matches-title"
       >
-        <h1 id="assigned-matches-title">
+        <Heading id="assigned-matches-title">
           {free ? "Crear partida gratis" : "Partidas por usuario"}
-        </h1>
+        </Heading>
         <p className="muted">
           {free
             ? "Elegí dos jugadores y compartí el enlace. Entrada: 0 patacones ficticios, sin saldo mínimo."
@@ -431,6 +435,6 @@ export function AssignedMatchesAdmin({
           </section>
         )}
       </section>
-    </main>
+    </Container>
   );
 }

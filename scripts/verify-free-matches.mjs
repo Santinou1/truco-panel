@@ -3,16 +3,27 @@ import { expect } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createTestFreeMatchPlayers, testFreeMatchState } from './browser-mail-fixture.mjs';
+import { createTestFreeMatchPlayers, createTestFreeMatchPortalAccount, testFreeMatchState } from './browser-mail-fixture.mjs';
 
 // Called with an authenticated test admin, only in the isolated panel browser runner.
-export async function verifyFreeMatches(browser,page,base) {
+export async function verifyFreeMatches(browser,adminPage,base) {
   const dir = 'docs/specs/referidos-partidas-gratis/evidence';
   await mkdir(dir,{recursive:true});
   const players = await createTestFreeMatchPlayers();
   const endpoint = base+'/api/admin/referrals/matches';
-  await page.getByRole('button',{name:'Referidos',exact:true}).click();
-  await page.getByRole('main').getByRole('button',{name:'Crear partida gratis',exact:true}).click();
+  const admin = await (await adminPage.request.get(base+'/api/users/me')).json();
+  const account = await createTestFreeMatchPortalAccount(players[0].id,admin.id);
+  await adminPage.getByRole('button',{name:'Referidos',exact:true}).click();
+  const record = adminPage.locator('.referral-portal-admin .portal-records > li').filter({hasText:account.email});
+  const [page] = await Promise.all([adminPage.waitForEvent('popup'),record.getByRole('link',{name:/Ir al panel de/}).click()]);
+  const errors = [];
+  page.on('pageerror',error=>errors.push(error.message));
+  try {
+  await expect(page.getByText('Vista de superadministrador',{exact:true})).toBeVisible();
+  const navigation = page.getByRole('navigation',{name:'Secciones del panel de referidos'});
+  await navigation.getByRole('button',{name:'Crear partida gratis',exact:true}).click();
+  await expect(page.locator('main')).toHaveCount(1);
+  await expect(page.getByRole('heading',{name:'Crear partida gratis',exact:true,level:2})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Crear partida gratis',exact:true})).toBeVisible();
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
   await expect(page.getByText(/Entrada: 0 patacones ficticios, sin saldo mínimo/)).toBeVisible();
@@ -99,8 +110,20 @@ export async function verifyFreeMatches(browser,page,base) {
     for (const context of contexts) await context.close();
     await game.close();
   }
+  await navigation.getByRole('button',{name:'Resumen del referido'}).click();
+  await expect(page.getByRole('heading',{name:'Todos mis usuarios',exact:true})).toBeVisible();
+  await page.reload();
+  await navigation.getByRole('button',{name:'Crear partida gratis',exact:true}).click();
+  await expect(page.getByLabel('Jugador 1',{exact:true})).toBeVisible();
+  await page.route(endpoint+'/players/search',route=>route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({message:'Permiso retirado en fixture'})}));
+  await page.getByLabel('Jugador 1',{exact:true}).fill(players[0].id);
+  await expect(page.getByRole('alert')).toContainText('Tu sesión de soporte venció');
+  await expect(navigation).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Crear partida y generar enlace'})).toHaveCount(0);
+  assert.deepEqual(errors,[]);
   const report = {status:'passed',checkedAt:new Date().toISOString(),scope:'Panel y juego React/Vite → API Nest → PostgreSQL aislado reales; sesión de fixture, sin OAuth externo',
-    checks:['Entrada 0 PLAY_CHIP, cuenta e invitado con saldo cero','Selección por teclado y duplicado bloqueado','Reglas 15/con flor','Reintento con misma clave tras commit y respuesta perdida','Enlace persistido, privado y con vigencia','Escritorio y 320 px sin desborde','Copia manual alternativa','Ambos abren enlace en juego y marcan Listo sin cobro']};
+    checks:['Soporte → Referidos → Ir al panel → Crear partida gratis en la vista del referido','Un único main y título h2','Volver al resumen y recargar conserva el acceso a la sección','Retirada de controles ante 403 simulado','Entrada 0 PLAY_CHIP, cuenta e invitado con saldo cero','Selección por teclado y duplicado bloqueado','Reglas 15/con flor','Reintento con misma clave tras commit y respuesta perdida','Enlace persistido, privado y con vigencia','Escritorio y 320 px sin desborde','Copia manual alternativa','Ambos abren enlace en juego y marcan Listo sin cobro']};
   await writeFile(dir+'/report.json',JSON.stringify(report,null,2));
   return report;
+  } finally { await page.close(); }
 }

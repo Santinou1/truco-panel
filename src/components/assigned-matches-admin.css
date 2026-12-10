@@ -3,7 +3,8 @@
   padding: clamp(16px, 4vw, 36px);
 }
 
-.assigned-matches h1 {
+.assigned-matches > h1,
+.assigned-matches > h2 {
   margin-top: 0;
 }
 
