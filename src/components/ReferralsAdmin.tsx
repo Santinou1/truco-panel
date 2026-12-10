@@ -10,7 +10,7 @@ type Page<T> = { items: T[]; hasMore: boolean };
 type AvatarOption = {id: string; label: string; unlockMethod: string};
 const limit = 20;
 
-export function ReferralsAdmin({ userId, onDenied }: { userId: string; onDenied: (status: 401 | 403) => void }) {
+export function ReferralsAdmin({ userId, onDenied, onCreateMatch }: { userId: string; onDenied: (status: 401 | 403) => void; onCreateMatch: () => void }) {
   const [query, setQuery] = useState("");
   const [accounts, setAccounts] = useState<Page<Account>>();
   const [requestPage, setRequestPage] = useState(0);
@@ -91,6 +91,7 @@ export function ReferralsAdmin({ userId, onDenied }: { userId: string; onDenied:
       <header>
         <span className="eyebrow">COMUNIDAD</span>
         <h1>Referidos</h1>
+        <button type="button" className="primary" onClick={onCreateMatch}>Crear partida gratis</button>
       </header>
       {notice && <p className="panel referrals-admin-notice" role="status">{notice}</p>}
       <ReferralTracking revision={trackingRevision} onFailure={failure} />

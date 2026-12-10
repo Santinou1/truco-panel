@@ -48,6 +48,8 @@ try {
     await verifyFlashAdmin(browser,"http://127.0.0.1:5177");
   } else if (process.argv[2] === "verify-login-limit") {
     console.log(JSON.stringify(await verifyLoginLimit(browser, "http://127.0.0.1:5177"), null, 2));
+  } else if (process.argv[2] === "verify-free-matches") {
+    console.log(JSON.stringify(await verifyAdmin(browser, "http://127.0.0.1:5177", {freeMatchesOnly:true}), null, 2));
   } else {
   const page = await browser.newPage();
   await page.goto("http://127.0.0.1:5177");

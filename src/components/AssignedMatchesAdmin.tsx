@@ -6,7 +6,7 @@ type Player = {
   id: string;
   displayName: string;
   username: string | null;
-  email: string;
+  email: string | null;
 };
 type PlayerResults = { items: Player[]; hasMore: boolean };
 type PlayerLookup = { query: string } & (
@@ -20,7 +20,6 @@ type Invitation = {
 };
 type MatchRules = { target: 15 | 30; flor: boolean };
 type Denied = (status: 401 | 403) => void;
-const endpoint = "/admin/assigned-matches";
 const argentinaTime = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium",
   timeStyle: "short",
@@ -49,6 +48,8 @@ function PlayerPicker({
   disabled,
   onSelect,
   onDenied,
+  endpoint,
+  free,
 }: {
   label: string;
   player: Player | null;
@@ -56,6 +57,8 @@ function PlayerPicker({
   disabled: boolean;
   onSelect: (player: Player | null) => void;
   onDenied: Denied;
+  endpoint: string;
+  free: boolean;
 }) {
   const inputId = useId();
   const resultsId = useId();
@@ -87,7 +90,7 @@ function PlayerPicker({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [shouldSearch, query, attempt, onDenied]);
+  }, [shouldSearch, query, attempt, onDenied, endpoint]);
 
   return (
     <div className="assigned-player">
@@ -113,7 +116,7 @@ function PlayerPicker({
         }}
         type="search"
         maxLength={254}
-        placeholder="Nombre, usuario o correo completo"
+        placeholder="Nombre, usuario, correo o ID"
         autoComplete="off"
         aria-controls={results?.items.length ? resultsId : undefined}
         disabled={disabled}
@@ -141,7 +144,7 @@ function PlayerPicker({
       )}
       {player && (
         <p role="status">
-          <strong>{player.displayName}</strong> · {player.email}
+          <strong>{player.displayName}</strong> · {player.email ?? "Invitado"}
         </p>
       )}
       {results && (
@@ -151,7 +154,9 @@ function PlayerPicker({
               ? results.hasMore
                 ? "Más de 10 resultados. Podés afinar la búsqueda."
                 : "Elegí la cuenta."
-              : "No encontramos cuentas verificadas con esa búsqueda."}
+              : free
+                ? "No encontramos jugadores con esa búsqueda."
+                : "No encontramos cuentas verificadas con esa búsqueda."}
           </p>
           {!!results.items.length && (
             <ul
@@ -169,7 +174,7 @@ function PlayerPicker({
                     onClick={() => {
                       onSelect(item);
                       setSearch(
-                        item.username ? "@" + item.username : item.email,
+                        item.username ? "@" + item.username : item.email ?? item.id,
                       );
                       setLookup(null);
                       input.current?.focus();
@@ -180,7 +185,7 @@ function PlayerPicker({
                       {item.username && ` · @${item.username}`}
                     </strong>
                     <small>
-                      {item.email}
+                      {item.email ?? "Invitado"}
                       {item.id === otherId && " · Ya elegido"}
                     </small>
                   </button>
@@ -197,10 +202,13 @@ function PlayerPicker({
 export function AssignedMatchesAdmin({
   gameUrl,
   onDenied,
+  free = false,
 }: {
   gameUrl: string;
   onDenied: Denied;
+  free?: boolean;
 }) {
+  const endpoint = free ? "/admin/referrals/matches" : "/admin/assigned-matches";
   const [one, setOne] = useState<Player | null>(null);
   const [two, setTwo] = useState<Player | null>(null);
   const [target, setTarget] = useState<MatchRules["target"]>(30);
@@ -224,14 +232,16 @@ export function AssignedMatchesAdmin({
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!one || !two || one.id === two.id || !win || !loss || saving) return;
+    if (
+      !one || !two || one.id === two.id ||
+      (!free && (!win || !loss)) || saving
+    ) return;
     const body = {
       playerOneId: one.id,
       playerTwoId: two.id,
       target,
       flor,
-      winPoints: Number(win),
-      lossPoints: Number(loss),
+      ...(!free ? { winPoints: Number(win), lossPoints: Number(loss) } : {}),
     };
     const fingerprint = JSON.stringify(body);
     if (intent.current?.body !== fingerprint) {
@@ -251,8 +261,8 @@ export function AssignedMatchesAdmin({
         title: `${one.displayName} vs. ${two.displayName}`,
         target: body.target,
         flor: body.flor,
-        winPoints: body.winPoints,
-        lossPoints: body.lossPoints,
+        winPoints: body.winPoints ?? 0,
+        lossPoints: body.lossPoints ?? 0,
       });
       intent.current = null;
       setWin("");
@@ -281,9 +291,13 @@ export function AssignedMatchesAdmin({
         className="panel assigned-matches"
         aria-labelledby="assigned-matches-title"
       >
-        <h1 id="assigned-matches-title">Partidas por usuario</h1>
+        <h1 id="assigned-matches-title">
+          {free ? "Crear partida gratis" : "Partidas por usuario"}
+        </h1>
         <p className="muted">
-          Creá una mesa privada 1 vs. 1, gratuita.
+          {free
+            ? "Elegí dos jugadores y compartí el enlace. Entrada: 0 patacones ficticios, sin saldo mínimo."
+            : "Creá una mesa privada 1 vs. 1, gratuita."}
         </p>
         <div className="assigned-grid">
           <PlayerPicker
@@ -293,6 +307,8 @@ export function AssignedMatchesAdmin({
             disabled={saving}
             onSelect={setOne}
             onDenied={onDenied}
+            endpoint={endpoint}
+            free={free}
           />
           <PlayerPicker
             label="Jugador 2"
@@ -301,6 +317,8 @@ export function AssignedMatchesAdmin({
             disabled={saving}
             onSelect={setTwo}
             onDenied={onDenied}
+            endpoint={endpoint}
+            free={free}
           />
         </div>
         <form onSubmit={create} aria-busy={saving}>
@@ -333,7 +351,7 @@ export function AssignedMatchesAdmin({
               </label>
             </div>
           </fieldset>
-          <fieldset disabled={saving}>
+          {!free && <fieldset disabled={saving}>
             <legend>Ranking diario de Patacones reales</legend>
             <p className="muted">
               La jornada cuenta partidas iniciadas desde las 09:00 hasta antes
@@ -365,7 +383,7 @@ export function AssignedMatchesAdmin({
                 />
               </label>
             </div>
-          </fieldset>
+          </fieldset>}
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={saving || !one || !two}>
             {saving ? "Creando partida…" : "Crear partida y generar enlace"}
@@ -382,12 +400,16 @@ export function AssignedMatchesAdmin({
             <p>
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
-            <p>
-              Ranking diario de Patacones{" "}
-              {result.rankingCurrency === "ARS" ? "reales" : "ficticios"} · +
-              {result.winPoints} por victoria y −
-              {result.lossPoints} por derrota.
-            </p>
+            {free ? (
+              <p>Gratis · Entrada: 0 patacones ficticios.</p>
+            ) : (
+              <p>
+                Ranking diario de Patacones{" "}
+                {result.rankingCurrency === "ARS" ? "reales" : "ficticios"} · +
+                {result.winPoints} por victoria y −
+                {result.lossPoints} por derrota.
+              </p>
+            )}
             <p className="muted">
               Compartilo con ambos jugadores. Pueden iniciar la partida hasta el{" "}
               {argentinaTime.format(new Date(result.expiresAt))} (hora

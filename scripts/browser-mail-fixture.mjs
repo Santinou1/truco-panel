@@ -15,6 +15,28 @@ export function assertTestMail() {
 }
 let testPool;
 let testApp;
+export async function createTestFreeMatchPlayers() {
+  assertTestMail();
+  const { UsersService } = require("./dist/modules/users/users.service.js");
+  const { SessionService } = require("./dist/modules/auth/session.service.js");
+  const users = testApp.get(UsersService);
+  const one = await users.google({sub:randomUUID(),email:`gratis-${randomUUID()}@example.test`,name:"Amiga Gratis"});
+  const two = await users.guest(randomUUID(),"Invitado Gratis");
+  await testPool.query('UPDATE economy.wallets SET balance=0 WHERE user_id=ANY($1::uuid[])',[[one,two]]);
+  await testPool.query("UPDATE identity.users SET username=$2,avatar_id='paisana',profile_completed_at=now(),referral_prompt_resolved_at=now() WHERE id=$1",[one,'Gratis'+randomUUID().slice(0,8)]);
+  await testPool.query("UPDATE identity.users SET avatar_id='paisano',profile_completed_at=now() WHERE id=$1",[two]);
+  return Promise.all([one,two].map(async id => ({
+    id,token:(await testApp.get(SessionService).create(id)).accessToken,
+  })));
+}
+
+export async function testFreeMatchState(roomId) {
+  assertTestMail();
+  const {rows:[room]} = await testPool.query('SELECT id,match_id,currency,entry_fee,target,flor,assigned_ranking_currency,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1',[roomId]);
+  const {rows:balances} = await testPool.query('SELECT w.balance FROM economy.wallets w JOIN gaming.members m ON m.user_id=w.user_id WHERE m.room_id=$1',[roomId]);
+  return {room,balances};
+}
+
 export async function createTestReferralOwner() {
   assertTestMail();
   const { UsersService } = require("./dist/modules/users/users.service.js");
@@ -216,7 +238,7 @@ export async function startBrowserApi(port = 3004) {
     PORT: String(port),
     ADMIN_PANEL_URL: "http://127.0.0.1:5177",
     APP_URL: `http://localhost:${port}`,
-    ALLOWED_ORIGINS: `http://localhost:${port},http://localhost:5177,http://127.0.0.1:5177,http://localhost:5175,http://127.0.0.1:5175`,
+    ALLOWED_ORIGINS: `http://localhost:${port},http://localhost:5177,http://127.0.0.1:5177,http://127.0.0.1:5178,http://localhost:5175,http://127.0.0.1:5175`,
   });
   const { CRESIUM_FETCH } = require("./dist/modules/cresium/cresium.module.js");
   const builder = Test.createTestingModule({ imports: [AppModule] })
