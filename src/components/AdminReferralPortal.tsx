@@ -57,7 +57,7 @@ export function AdminReferralPortal({ accountId }: { accountId: string }) {
           <p><a href="/">Ingresar a la administración</a></p>
         </section>}
         {loading ? <p role="status">Comprobando el acceso de soporte…</p> : account && (
-          <PortalAdministratorWorkspace key={`${account.id}:${attempt}`} account={account} apiBase={apiBase} support onDenied={denied} onRefresh={() => setAttempt(value => value + 1)} />
+          <PortalAdministratorWorkspace key={`${account.id}:${attempt}`} account={account} apiBase={apiBase} onDenied={denied} onRefresh={() => setAttempt(value => value + 1)} />
         )}
       </main>
     </div>

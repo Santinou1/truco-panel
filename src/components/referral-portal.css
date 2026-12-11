@@ -6,7 +6,7 @@
 .portal-access{max-width:580px;width:100%;margin:32px auto;padding:clamp(16px,4vw,32px)}
 .portal-access fieldset,.referral-portal-admin fieldset{border:0;margin:0;padding:0;min-width:0}
 .portal-access label,.referral-portal-admin label,.portal-filters label{display:grid;gap:8px;margin:12px 0;min-width:0}
-.portal-access input,.referral-portal-admin input:not([type=checkbox]),.referral-portal-admin select,.portal-filters input,.portal-filters select{width:100%;min-width:0;padding:12px;background:#10291e;color:#f7ecd4;border:1px solid #ae956966;border-radius:8px;font:inherit;color-scheme:dark}
+.portal-access input,.portal-access select,.referral-portal-admin input:not([type=checkbox]),.referral-portal-admin select,.portal-filters input,.portal-filters select{width:100%;min-width:0;padding:12px;background:#10291e;color:#f7ecd4;border:1px solid #ae956966;border-radius:8px;font:inherit;color-scheme:dark}
 .portal-checkbox{display:flex!important;flex-direction:row;align-items:flex-start;gap:10px}.portal-checkbox input{width:18px;min-height:18px;height:18px;flex:0 0 18px;margin:2px 0 0}
 .portal-heading{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
 .portal-heading h1{margin:8px 0}.portal-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px;margin:0}

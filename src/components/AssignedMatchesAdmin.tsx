@@ -17,6 +17,7 @@ type Invitation = {
   path: string;
   expiresAt: string;
   rankingCurrency?: "ARS" | "PLAY_CHIP";
+  referral?: string;
 };
 type MatchRules = { target: 15 | 30; flor: boolean };
 type Denied = (status: 401 | 403) => void;
@@ -208,6 +209,7 @@ export function AssignedMatchesAdmin({
   embedded = false,
   endpoint: customEndpoint,
   scopedPlayers = false,
+  referralLabel = "TrucoGold",
 }: {
   gameUrl: string;
   onDenied: Denied;
@@ -215,8 +217,9 @@ export function AssignedMatchesAdmin({
   embedded?: boolean;
   endpoint?: string;
   scopedPlayers?: boolean;
+  referralLabel?: string;
 }) {
-  const endpoint = customEndpoint ?? (free ? "/admin/referrals/matches" : "/admin/assigned-matches");
+  const endpoint = customEndpoint ?? (free ? "/admin/referrals/open-matches" : "/admin/assigned-matches");
   const Container = embedded ? "div" : "main";
   const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
@@ -243,15 +246,11 @@ export function AssignedMatchesAdmin({
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      !one || !two || one.id === two.id ||
-      (!free && (!win || !loss)) || saving
+      (!free && (!one || !two || one.id === two.id || !win || !loss)) || saving
     ) return;
-    const body = {
-      playerOneId: one.id,
-      playerTwoId: two.id,
-      target,
-      flor,
-      ...(!free ? { winPoints: Number(win), lossPoints: Number(loss) } : {}),
+    const body = free ? {target, flor} : {
+      playerOneId: one!.id, playerTwoId: two!.id, target, flor,
+      winPoints: Number(win), lossPoints: Number(loss),
     };
     const fingerprint = JSON.stringify(body);
     if (intent.current?.body !== fingerprint) {
@@ -268,11 +267,11 @@ export function AssignedMatchesAdmin({
       );
       setResult({
         ...invitation,
-        title: `${one.displayName} vs. ${two.displayName}`,
+        title: free ? "la partida" : `${one!.displayName} vs. ${two!.displayName}`,
         target: body.target,
         flor: body.flor,
-        winPoints: body.winPoints ?? 0,
-        lossPoints: body.lossPoints ?? 0,
+        winPoints: free ? 0 : Number(win),
+        lossPoints: free ? 0 : Number(loss),
       });
       intent.current = null;
       setWin("");
@@ -306,10 +305,10 @@ export function AssignedMatchesAdmin({
         </Heading>
         <p className="muted">
           {free
-            ? "Elegí dos jugadores y compartí el enlace. Entrada: 0 patacones ficticios, sin saldo mínimo."
+            ? `Compartí el enlace con jugadores vinculados al referido de ${referralLabel}. Los primeros dos en entrar ocupan los lugares. Entrada: 0 patacones ficticios, sin saldo mínimo.`
             : "Creá una mesa privada 1 vs. 1, gratuita."}
         </p>
-        <div className="assigned-grid">
+        {!free && <div className="assigned-grid">
           <PlayerPicker
             label="Jugador 1"
             player={one}
@@ -332,7 +331,7 @@ export function AssignedMatchesAdmin({
             free={free}
             scopedPlayers={scopedPlayers}
           />
-        </div>
+        </div>}
         <form onSubmit={create} aria-busy={saving}>
           <fieldset disabled={saving}>
             <legend>Reglas de la partida</legend>
@@ -397,7 +396,7 @@ export function AssignedMatchesAdmin({
             </div>
           </fieldset>}
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={saving || !one || !two}>
+          <button className="primary" disabled={saving || (!free && (!one || !two))}>
             {saving ? "Creando partida…" : "Crear partida y generar enlace"}
           </button>
         </form>
@@ -413,7 +412,7 @@ export function AssignedMatchesAdmin({
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
             {free ? (
-              <p>Gratis · Entrada: 0 patacones ficticios.</p>
+              <><p>Gratis · Entrada: 0 patacones ficticios.</p><p>Solo pueden entrar jugadores con el referido de {result.referral ?? referralLabel}. Cupo: 2 jugadores.</p></>
             ) : (
               <p>
                 Ranking diario de Patacones{" "}
@@ -423,7 +422,7 @@ export function AssignedMatchesAdmin({
               </p>
             )}
             <p className="muted">
-              Compartilo con ambos jugadores. Pueden iniciar la partida hasta el{" "}
+              Compartí el enlace. Pueden iniciar la partida hasta el{" "}
               {argentinaTime.format(new Date(result.expiresAt))} (hora
               argentina).
             </p>

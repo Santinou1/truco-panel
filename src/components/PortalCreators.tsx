@@ -10,6 +10,7 @@ export function PortalCreators({ endpoint, code, onDenied }: {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [role, setRole] = useState<"match_creator">("match_creator");
   const [page, setPage] = useState<Page>();
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -38,7 +39,7 @@ export function PortalCreators({ endpoint, code, onDenied }: {
     event.preventDefault();
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
-    const body = { email: email.trim().toLowerCase(), password, displayName: name.trim() };
+    const body = { email: email.trim().toLowerCase(), password, role, displayName: name.trim() };
     const fingerprint = JSON.stringify(body);
     if (intent.current?.body !== fingerprint) intent.current = { body: fingerprint, key: crypto.randomUUID() };
     try {
@@ -65,32 +66,35 @@ export function PortalCreators({ endpoint, code, onDenied }: {
   }
 
   return <section className="panel portal-access" aria-labelledby="portal-creators-title">
-    <h2 id="portal-creators-title">Creadores de partidas</h2>
+    <h2 id="portal-creators-title">Crear usuario</h2>
     <p>Creá un acceso para el código {code}. Su rol será Creador de partidas y solo podrá crear partidas gratis entre jugadores vinculados a este código.</p>
-    <form onSubmit={create} aria-busy={busy}>
+    <form onSubmit={create} aria-busy={busy} aria-label="Crear usuario referido">
       <fieldset disabled={busy}>
-        <legend>Nuevo creador de partidas</legend>
-        <label>Nombre del creador<input autoComplete="off" maxLength={60} value={name} onChange={event => setName(event.target.value)} /></label>
-        <label>Email del creador<input type="email" autoComplete="off" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
-        <label>Contraseña del creador<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} /></label>
+        <legend>Nuevo usuario</legend>
+        <label>Nombre del usuario<input autoComplete="off" maxLength={60} value={name} onChange={event => setName(event.target.value)} /></label>
+        <label>Email del usuario<input type="email" autoComplete="off" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} /></label>
+        <label>Rol<select value={role} onChange={event => { if (event.target.value === "match_creator") setRole("match_creator"); }}>
+          <option value="match_creator">Creador de partidas</option>
+        </select></label>
+        <label>Contraseña del usuario<input type="password" autoComplete="new-password" required minLength={12} maxLength={128} value={password} onChange={event => setPassword(event.target.value)} /></label>
         <p>Usá al menos 12 caracteres. Compartí las credenciales con la persona que va a crear partidas.</p>
-        <button className="primary" type="submit">{busy ? "Guardando…" : "Crear acceso de creador"}</button>
+        <button className="primary" type="submit">{busy ? "Guardando…" : "Crear usuario"}</button>
       </fieldset>
     </form>
     {error && <p role="alert">{error} <button type="button" disabled={busy} onClick={() => setRevision(value => value + 1)}>Reintentar listado</button></p>}
     {notice && <p role="status">{notice} <a href="/referidos" target="_blank" rel="noopener noreferrer">Abrir ingreso de referidos</a></p>}
-    {!page && !error && <p role="status">Cargando creadores…</p>}
+    {!page && !error && <p role="status">Cargando usuarios…</p>}
     {page && <>
-      <ul className="portal-records" aria-label="Accesos de creadores">
+      <ul className="portal-records" aria-label="Usuarios del código">
         {page.items.map(creator => <li key={creator.id}>
           <strong>{creator.displayName || creator.email}</strong><p>{creator.email} · Creador de partidas · {creator.revokedAt ? "Revocado" : "Activo"}</p>
           {!creator.revokedAt && <button type="button" disabled={busy} onClick={() => void revoke(creator)}>Revocar acceso de {creator.email}</button>}
         </li>)}
       </ul>
-      {!page.items.length && <p>Todavía no hay creadores en esta página.</p>}
+      {!page.items.length && <p>Todavía no hay usuarios en esta página.</p>}
       <div className="portal-actions">
-        <button type="button" disabled={busy || !offset} onClick={() => setOffset(value => value - 20)}>Creadores anteriores</button>
-        <button type="button" disabled={busy || !page.hasMore} onClick={() => setOffset(value => value + 20)}>Más creadores</button>
+        <button type="button" disabled={busy || !offset} onClick={() => setOffset(value => value - 20)}>Usuarios anteriores</button>
+        <button type="button" disabled={busy || !page.hasMore} onClick={() => setOffset(value => value + 20)}>Más usuarios</button>
       </div>
     </>}
   </section>;
