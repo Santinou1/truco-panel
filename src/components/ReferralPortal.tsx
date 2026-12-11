@@ -45,7 +45,7 @@ export function ReferralPortal(){
    {notice&&<p role="status" className="panel portal-notice">{notice}</p>}
    {booting?<p role="status">Comprobando tu acceso…</p>:account?account.role==="match_creator"?<>
      <header className="portal-heading"><div><span className="eyebrow">CÓDIGO {account.alias??account.code}</span><h1>Creador de partidas</h1><p>{account.displayName||account.email}</p></div></header>
-     <AssignedMatchesAdmin key={account.id} gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={denied} free embedded scopedPlayers endpoint="/referral-portal/free-matches" />
+     <AssignedMatchesAdmin key={account.id} gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={denied} free embedded referralLabel={account.alias??account.code} endpoint="/referral-portal/free-matches" />
     </>:<PortalAdministratorWorkspace key={account.id} account={account} onDenied={denied} onRefresh={()=>setAttempt(v=>v+1)}/>:linkToken?
     <section className="panel portal-access"><h1>{link?.purpose==="invite"?"Registrá tu acceso de referido":"Confirmá el ingreso"}</h1>
      {link?<><p>{link.email} · {link.alias??link.code}</p><p>Este acceso queda limitado a tus referidos. Tus credenciales son exclusivas de este panel.</p>
@@ -74,17 +74,17 @@ export function ReferralPortal(){
  </div>;
 }
 
-export function PortalAdministratorWorkspace({account,onDenied,onRefresh,apiBase="/referral-portal",support=false}:{account:PortalAccount;onDenied:()=>void;onRefresh:()=>void;apiBase?:string;support?:boolean}){
+export function PortalAdministratorWorkspace({account,onDenied,onRefresh,apiBase="/referral-portal"}:{account:PortalAccount;onDenied:()=>void;onRefresh:()=>void;apiBase?:string}){
  const [section,setSection]=useState<"summary"|"free-matches"|"creators">("summary");
  return <>
   <nav className="portal-actions" aria-label="Secciones del panel de referidos">
    <button type="button" className={section==="summary"?"primary":"secondary"} aria-current={section==="summary"?"page":undefined} onClick={()=>setSection("summary")}>Resumen del referido</button>
    <button type="button" className={section==="free-matches"?"primary":"secondary"} aria-current={section==="free-matches"?"page":undefined} onClick={()=>setSection("free-matches")}>Crear partida gratis</button>
-   {!account.revokedAt&&<button type="button" className={section==="creators"?"primary":"secondary"} aria-current={section==="creators"?"page":undefined} onClick={()=>setSection("creators")}>Creadores de partidas</button>}
+   {!account.revokedAt&&<button type="button" className={section==="creators"?"primary":"secondary"} aria-current={section==="creators"?"page":undefined} onClick={()=>setSection("creators")}>Crear usuario</button>}
   </nav>
   {section==="summary"?<PortalDashboard account={account} onDenied={onDenied} onRefresh={onRefresh} apiBase={apiBase}/>:section==="creators"?
    <PortalCreators endpoint={apiBase+"/creators"} code={account.alias??account.code} onDenied={onDenied}/>:
-   <AssignedMatchesAdmin gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={onDenied} free embedded scopedPlayers={!support} endpoint={support?"/admin/referrals/matches":"/referral-portal/free-matches"}/>}
+   <AssignedMatchesAdmin gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={onDenied} free embedded referralLabel={account.alias??account.code} endpoint={apiBase+"/free-matches"}/>}
  </>;
 }
 

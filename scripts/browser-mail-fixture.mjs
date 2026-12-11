@@ -32,7 +32,7 @@ export async function createTestFreeMatchPlayers() {
 
 export async function testFreeMatchState(roomId) {
   assertTestMail();
-  const {rows:[room]} = await testPool.query('SELECT id,match_id,currency,entry_fee,target,flor,assigned_ranking_currency,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1',[roomId]);
+  const {rows:[room]} = await testPool.query('SELECT id,match_id,currency,entry_fee,target,flor,referral_join_code,assigned_ranking_currency,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1',[roomId]);
   const {rows:balances} = await testPool.query('SELECT w.balance FROM economy.wallets w JOIN gaming.members m ON m.user_id=w.user_id WHERE m.room_id=$1',[roomId]);
   return {room,balances};
 }
@@ -307,7 +307,9 @@ export async function prepareFlashHistoryFixture() {
 }
 
 
+let portalCreatorFixture;
 export async function preparePortalCreatorFixture(adminId) {
+  if(portalCreatorFixture)return portalCreatorFixture;
   assertTestMail();
   const {UsersService}=require('./dist/modules/users/users.service.js');
   const {SessionService}=require('./dist/modules/auth/session.service.js');
@@ -319,10 +321,14 @@ export async function preparePortalCreatorFixture(adminId) {
     await users.profile(id,{username:name+suffix,avatarId:'paisano'});
     return {id,token:(await testApp.get(SessionService).create(id)).accessToken};
   }
-  const owner=await account('TrucoGold'),players=[await account('GoldUno'),await account('GoldDos')],outsider=await account('Ajeno');
+  const owner=await account('TrucoGold'),players=[await account('GoldUno'),await account('GoldDos'),await account('GoldTres')],outsider=await account('Ajeno');
   const portal=await createTestFreeMatchPortalAccount(owner.id,adminId),password='AdministradorGold123!';
   await testPool.query('UPDATE identity.referral_portal_accounts SET password_hash=$2,activated_at=now() WHERE id=$1',[portal.id,await passwordHash(password)]);
+  await testPool.query("UPDATE identity.referral_codes SET alias=NULL WHERE lower(alias)='trucogold'");
+  await testPool.query("UPDATE identity.referral_codes SET alias='TrucoGold' WHERE code=$1",[portal.code]);
+  portal.alias='TrucoGold';
+  await testPool.query('UPDATE identity.users SET referral_prompt_resolved_at=now() WHERE id=ANY($1::uuid[])',[[...players.map(p=>p.id),outsider.id]]);
   for(const player of players)await testPool.query('INSERT INTO identity.referrals(referred_id,code) VALUES($1,$2)',[player.id,portal.code]);
   await testPool.query('UPDATE economy.wallets SET balance=0 WHERE user_id=ANY($1::uuid[])',[players.map(p=>p.id)]);
-  return {account:portal,password,players,outsider,async author(id){return (await testPool.query('SELECT assigned_portal_account_id FROM gaming.rooms WHERE id=$1',[id])).rows[0].assigned_portal_account_id;}};
+  return portalCreatorFixture={account:portal,password,players,outsider,async author(id){return (await testPool.query('SELECT assigned_portal_account_id FROM gaming.rooms WHERE id=$1',[id])).rows[0].assigned_portal_account_id;}};
 }
