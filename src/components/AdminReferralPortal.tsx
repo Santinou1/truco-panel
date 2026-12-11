@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, message } from "../api";
-import { PortalDashboard, type PortalAccount } from "./ReferralPortal";
-import { AssignedMatchesAdmin } from "./AssignedMatchesAdmin";
+import { PortalAdministratorWorkspace, type PortalAccount } from "./ReferralPortal";
 
 type AdminAccount = PortalAccount & {
   activatedAt: string | null;
@@ -13,14 +12,11 @@ export function AdminReferralPortal({ accountId }: { accountId: string }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const [section, setSection] = useState<"summary" | "free-matches">("summary");
-  const gameUrl = import.meta.env.VITE_GAME_URL || "http://localhost:5174";
   const apiBase = `/admin/referral-portal/accounts/${encodeURIComponent(accountId)}`;
 
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setSection("summary");
     setAccount(undefined);
     setError("");
     void api<AdminAccount>(apiBase)
@@ -61,23 +57,7 @@ export function AdminReferralPortal({ accountId }: { accountId: string }) {
           <p><a href="/">Ingresar a la administración</a></p>
         </section>}
         {loading ? <p role="status">Comprobando el acceso de soporte…</p> : account && (
-          <>
-            <nav className="portal-actions" aria-label="Secciones del panel de referidos">
-              <button type="button" className={section === "summary" ? "primary" : "secondary"} aria-current={section === "summary" ? "page" : undefined} onClick={() => setSection("summary")}>Resumen del referido</button>
-              <button type="button" className={section === "free-matches" ? "primary" : "secondary"} aria-current={section === "free-matches" ? "page" : undefined} onClick={() => setSection("free-matches")}>Crear partida gratis</button>
-            </nav>
-            {section === "free-matches" ? (
-              <AssignedMatchesAdmin key={account.id} gameUrl={gameUrl} onDenied={denied} free embedded />
-            ) : (
-          <PortalDashboard
-            key={`${account.id}:${attempt}`}
-            account={account}
-            apiBase={apiBase}
-            onDenied={denied}
-            onRefresh={() => setAttempt(value => value + 1)}
-          />
-            )}
-          </>
+          <PortalAdministratorWorkspace key={`${account.id}:${attempt}`} account={account} apiBase={apiBase} support onDenied={denied} onRefresh={() => setAttempt(value => value + 1)} />
         )}
       </main>
     </div>

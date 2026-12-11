@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { verifyPortalCreators } from "./verify-portal-creators.mjs";
 import { verifyFreeMatches } from "./verify-free-matches.mjs";
 import {
   prepareTestAdmin,
@@ -120,7 +121,7 @@ async function verifyFiatTransferAudit(page, base, headers, dir) {
   return fixture;
 }
 
-export async function verifyAdmin(browser, base, {freeMatchesOnly=false} = {}) {
+export async function verifyAdmin(browser, base, {freeMatchesOnly=false,creatorsOnly=false} = {}) {
   const dir = "docs/evidence/001-panel-administracion";
   await mkdir(dir, { recursive: true });
   const password = "AdminSoloPruebas123!";
@@ -176,6 +177,7 @@ export async function verifyAdmin(browser, base, {freeMatchesOnly=false} = {}) {
     await page.getByLabel("Código de verificación").fill(testOtp(admin.email));
     await page.getByRole("button", { name: "Verificar y entrar" }).click();
     await expect(heading()).toBeVisible();
+    if (creatorsOnly) return await verifyPortalCreators(browser,page,base);
     if (freeMatchesOnly) return await verifyFreeMatches(browser,page,base);
     await expect(page).toHaveURL(base + "/");
     await expect(page.locator(".admin-card")).toHaveCount(20);
@@ -221,6 +223,7 @@ export async function verifyAdmin(browser, base, {freeMatchesOnly=false} = {}) {
     assert.equal(me.role, "super_admin");
     assert.equal(me.adminPanelUrl, base);
     report.checks.push((await verifyFreeMatches(browser,page,base)).checks.join("; "));
+    report.checks.push((await verifyPortalCreators(browser,page,base)).checks.join("; "));
     const referralOwner = await createTestReferralOwner();
     await page.getByRole("button", { name: "Referidos", exact: true }).click();
     await page.getByLabel("Usuario, correo o ID exacto").fill(referralOwner.id);

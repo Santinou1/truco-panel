@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, message } from "../api";
 import "./referral-portal.css";
-export type PortalAccount={id:string;code:string;alias:string|null;email:string;displayName:string;premium:boolean};
+import { AssignedMatchesAdmin } from "./AssignedMatchesAdmin";
+import { PortalCreators } from "./PortalCreators";
+export type PortalAccount={id:string;code:string;alias:string|null;email:string;displayName:string;premium:boolean;role:"admin"|"match_creator";revokedAt?:string|null};
 type Totals={premium:boolean;totalUsers:number;settledMatches:number;activeMatches:number;refundedMatches:number;sameCodeMatches:number;otherCodeMatches:number;normalMatches:number;
  usersStakedMinor:string;grossPlayedMinor:string;usersNetMinor:string;earnedMinor:string;ownerBalanceMinor:string;ownerAvailableMinor:string;ownerReservedMinor:string};
 type Member={userId:string;displayName:string;username:string|null;linkedAt:string;matchesPlayed:number;stakedMinor:string;netMinor:string};
@@ -41,7 +43,10 @@ export function ReferralPortal(){
   <main id="portal-main" className="page referral-portal" tabIndex={-1}>
    {error&&<p role="alert" className="error-banner">{error} <button onClick={()=>setAttempt(v=>v+1)}>Reintentar</button></p>}
    {notice&&<p role="status" className="panel portal-notice">{notice}</p>}
-   {booting?<p role="status">Comprobando tu acceso…</p>:account?<PortalDashboard key={account.id} account={account} onDenied={denied} onRefresh={()=>setAttempt(v=>v+1)}/>:linkToken?
+   {booting?<p role="status">Comprobando tu acceso…</p>:account?account.role==="match_creator"?<>
+     <header className="portal-heading"><div><span className="eyebrow">CÓDIGO {account.alias??account.code}</span><h1>Creador de partidas</h1><p>{account.displayName||account.email}</p></div></header>
+     <AssignedMatchesAdmin key={account.id} gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={denied} free embedded scopedPlayers endpoint="/referral-portal/free-matches" />
+    </>:<PortalAdministratorWorkspace key={account.id} account={account} onDenied={denied} onRefresh={()=>setAttempt(v=>v+1)}/>:linkToken?
     <section className="panel portal-access"><h1>{link?.purpose==="invite"?"Registrá tu acceso de referido":"Confirmá el ingreso"}</h1>
      {link?<><p>{link.email} · {link.alias??link.code}</p><p>Este acceso queda limitado a tus referidos. Tus credenciales son exclusivas de este panel.</p>
       <form onSubmit={e=>{e.preventDefault();void run(async()=>{await api("/referral-portal/auth/consume",{token:linkToken,...(link.purpose==="invite"?{displayName:name,password}:{})});await authenticated();});}}>
@@ -53,7 +58,7 @@ export function ReferralPortal(){
      <button onClick={()=>{setLinkToken("");setLink(undefined);setError("");history.replaceState({},"","/referidos");}}>Volver al ingreso de referidos</button>
     </section>:
     <section className="panel portal-access"><span className="eyebrow">TU COMUNIDAD</span><h1>Entrá a tu panel de referidos</h1>
-     <p>Usá el correo invitado por soporte y la contraseña que registraste desde su invitación.</p>
+     <p>Usá el correo y la contraseña de tu acceso al panel.</p>
      <form onSubmit={e=>{e.preventDefault();void run(async()=>{await api("/referral-portal/auth/login",{email:email.trim(),password});await authenticated();});}}>
       <fieldset disabled={busy}><label>Email del panel<input type="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)}/></label>
        <label>Contraseña del panel<input type="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e=>setPassword(e.target.value)}/></label>
@@ -67,6 +72,20 @@ export function ReferralPortal(){
     </section>}
   </main>
  </div>;
+}
+
+export function PortalAdministratorWorkspace({account,onDenied,onRefresh,apiBase="/referral-portal",support=false}:{account:PortalAccount;onDenied:()=>void;onRefresh:()=>void;apiBase?:string;support?:boolean}){
+ const [section,setSection]=useState<"summary"|"free-matches"|"creators">("summary");
+ return <>
+  <nav className="portal-actions" aria-label="Secciones del panel de referidos">
+   <button type="button" className={section==="summary"?"primary":"secondary"} aria-current={section==="summary"?"page":undefined} onClick={()=>setSection("summary")}>Resumen del referido</button>
+   <button type="button" className={section==="free-matches"?"primary":"secondary"} aria-current={section==="free-matches"?"page":undefined} onClick={()=>setSection("free-matches")}>Crear partida gratis</button>
+   {!account.revokedAt&&<button type="button" className={section==="creators"?"primary":"secondary"} aria-current={section==="creators"?"page":undefined} onClick={()=>setSection("creators")}>Creadores de partidas</button>}
+  </nav>
+  {section==="summary"?<PortalDashboard account={account} onDenied={onDenied} onRefresh={onRefresh} apiBase={apiBase}/>:section==="creators"?
+   <PortalCreators endpoint={apiBase+"/creators"} code={account.alias??account.code} onDenied={onDenied}/>:
+   <AssignedMatchesAdmin gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={onDenied} free embedded scopedPlayers={!support} endpoint={support?"/admin/referrals/matches":"/referral-portal/free-matches"}/>}
+ </>;
 }
 
 export function PortalDashboard({account,onDenied,onRefresh,apiBase="/referral-portal"}:{account:PortalAccount;onDenied:()=>void;onRefresh:()=>void;apiBase?:string}){
