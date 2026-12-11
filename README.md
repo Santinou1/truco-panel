@@ -163,3 +163,5 @@ En **Referidos → Ir al panel → Crear usuario**, soporte puede crear un acces
 `npm run test:browser -- verify-portal-creators` verifica alta con reintento incierto, ingreso/restauración, aislamiento por código, denegación de informes, enlace gratuito y revocación con API/PostgreSQL reales y correo simulado.
 
 El formulario general de soporte **Crear partida gratis** usa enlaces restringidos a TrucoGold. Las salas anteriores asignadas a dos cuentas conservan su acceso; la nueva pantalla no incluye selectores de participantes. La suite de navegador verifica una cuenta sin código rechazada en el juego, dos afiliados jugando con saldo cero y un tercero rechazado por cupo.
+
+En Referidos → Accesos y códigos premium se configura la comisión por jugador de cada código (0–5%). El panel muestra el porcentaje guardado con uno y con dos del mismo código. Guardar afecta próximas partidas; cada código conserva su propio porcentaje.

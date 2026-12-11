@@ -47,7 +47,8 @@ export async function verifyFreeMatches(browser,adminPage,base){
   async function enter(player){
    const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});contexts.push(context);
    await context.addCookies([{name:'pulperia_session',value:player.token,url:'http://127.0.0.1:5178',httpOnly:true,sameSite:'Lax'}]);
-   const p=await context.newPage();await p.goto('http://127.0.0.1:5178'+invitation.path);return p;
+   const p=await context.newPage();await p.goto('http://127.0.0.1:5178'+invitation.path);
+   await expect(p.getByRole('progressbar',{name:'Recursos preparados'})).toHaveCount(0,{timeout:30000});return p;
   }
   try{
    await game.listen();

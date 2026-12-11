@@ -21,3 +21,5 @@
 .portal-records>li>div:first-child{display:grid;gap:6px;min-width:0;flex:1 1 240px}.portal-records dl{display:flex;gap:20px;flex-wrap:wrap;margin:0;min-width:0}.portal-records dd{margin:5px 0 0;color:#f2cf85;font-variant-numeric:tabular-nums}
 .portal-explanation{margin:0;line-height:1.6}.referral-portal-admin .tournament-referral-selector{margin-bottom:18px}
 @media(max-width:600px){.portal-topbar{padding:18px 16px}.referral-portal{padding:20px 12px}.portal-topbar>div{width:100%}.portal-access{margin:12px auto}.portal-records dl{width:100%}.portal-totals>div{padding:16px}}
+
+.portal-account-settings{flex:1 1 360px;min-width:0;max-width:100%}.portal-commission-editor{padding:12px;border:1px solid #b7975a55;border-radius:8px}.portal-commission-editor label{margin-top:0}.portal-commission-editor p{font-size:.9rem}
