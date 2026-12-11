@@ -155,3 +155,9 @@ El recorrido de partidas gratis también abre el juego real en Vite 5178 usando 
 
 
 Al entrar como soporte en **Referidos → Accesos y códigos premium → Ir al panel**, la vista de ese referido incluye arriba **Resumen del referido** y **Crear partida gratis**. El formulario abre dentro de la misma vista, usa la sesión de soporte y permite seleccionar los dos jugadores, 15/30 puntos y con/sin flor; genera el enlace de entrada 0 patacones ficticios.
+
+## Accesos limitados para crear partidas
+
+En **Referidos → Ir al panel → Creadores de partidas**, soporte puede crear un acceso con email y contraseña para ese código. El administrador del referido dispone de la misma sección en su propio `/referidos`. El nuevo rol **Creador de partidas** ingresa en `/referidos` y solo ve el formulario gratis:15/30, flor y dos jugadores vinculados al mismo código. El servidor fija entrada0 PLAY_CHIP y ranking0/0; no crea usuarios del juego ni bonos. Revocar el creador cierra su sesión sin cambiar premium. Contrato en [REFERRAL_PORTAL.md](../truco-back/REFERRAL_PORTAL.md).
+
+`npm run test:browser -- verify-portal-creators` verifica alta con reintento incierto, ingreso/restauración, aislamiento por código, denegación de informes, enlace gratuito y revocación con API/PostgreSQL reales y correo simulado.

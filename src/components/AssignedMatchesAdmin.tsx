@@ -50,6 +50,7 @@ function PlayerPicker({
   onDenied,
   endpoint,
   free,
+  scopedPlayers,
 }: {
   label: string;
   player: Player | null;
@@ -59,6 +60,7 @@ function PlayerPicker({
   onDenied: Denied;
   endpoint: string;
   free: boolean;
+  scopedPlayers: boolean;
 }) {
   const inputId = useId();
   const resultsId = useId();
@@ -116,7 +118,7 @@ function PlayerPicker({
         }}
         type="search"
         maxLength={254}
-        placeholder="Nombre, usuario, correo o ID"
+        placeholder={scopedPlayers ? "Nombre o usuario del jugador" : "Nombre, usuario, correo o ID"}
         autoComplete="off"
         aria-controls={results?.items.length ? resultsId : undefined}
         disabled={disabled}
@@ -144,7 +146,7 @@ function PlayerPicker({
       )}
       {player && (
         <p role="status">
-          <strong>{player.displayName}</strong> · {player.email ?? "Invitado"}
+          <strong>{player.displayName}</strong> · {player.email ?? (scopedPlayers ? "Jugador vinculado" : "Invitado")}
         </p>
       )}
       {results && (
@@ -185,7 +187,7 @@ function PlayerPicker({
                       {item.username && ` · @${item.username}`}
                     </strong>
                     <small>
-                      {item.email ?? "Invitado"}
+                      {item.email ?? (scopedPlayers ? "Jugador vinculado" : "Invitado")}
                       {item.id === otherId && " · Ya elegido"}
                     </small>
                   </button>
@@ -204,13 +206,17 @@ export function AssignedMatchesAdmin({
   onDenied,
   free = false,
   embedded = false,
+  endpoint: customEndpoint,
+  scopedPlayers = false,
 }: {
   gameUrl: string;
   onDenied: Denied;
   free?: boolean;
   embedded?: boolean;
+  endpoint?: string;
+  scopedPlayers?: boolean;
 }) {
-  const endpoint = free ? "/admin/referrals/matches" : "/admin/assigned-matches";
+  const endpoint = customEndpoint ?? (free ? "/admin/referrals/matches" : "/admin/assigned-matches");
   const Container = embedded ? "div" : "main";
   const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
@@ -313,6 +319,7 @@ export function AssignedMatchesAdmin({
             onDenied={onDenied}
             endpoint={endpoint}
             free={free}
+            scopedPlayers={scopedPlayers}
           />
           <PlayerPicker
             label="Jugador 2"
@@ -323,6 +330,7 @@ export function AssignedMatchesAdmin({
             onDenied={onDenied}
             endpoint={endpoint}
             free={free}
+            scopedPlayers={scopedPlayers}
           />
         </div>
         <form onSubmit={create} aria-busy={saving}>

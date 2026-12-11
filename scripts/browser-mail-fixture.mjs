@@ -305,3 +305,24 @@ export async function prepareFlashHistoryFixture() {
   const {createFlashHistoryFixture}=await import("./flash-history-fixture.mjs");
   return createFlashHistoryFixture(testApp,testPool,backend);
 }
+
+
+export async function preparePortalCreatorFixture(adminId) {
+  assertTestMail();
+  const {UsersService}=require('./dist/modules/users/users.service.js');
+  const {SessionService}=require('./dist/modules/auth/session.service.js');
+  const {ReferralsService}=require('./dist/modules/referrals/referrals.service.js');
+  const {passwordHash}=require('./dist/modules/auth/password.js');
+  const users=testApp.get(UsersService),refs=testApp.get(ReferralsService),suffix=randomUUID().slice(0,6);
+  async function account(name){
+    const id=await users.google({sub:randomUUID(),email:name+suffix+'@example.test',name});
+    await users.profile(id,{username:name+suffix,avatarId:'paisano'});
+    return {id,token:(await testApp.get(SessionService).create(id)).accessToken};
+  }
+  const owner=await account('TrucoGold'),players=[await account('GoldUno'),await account('GoldDos')],outsider=await account('Ajeno');
+  const portal=await createTestFreeMatchPortalAccount(owner.id,adminId),password='AdministradorGold123!';
+  await testPool.query('UPDATE identity.referral_portal_accounts SET password_hash=$2,activated_at=now() WHERE id=$1',[portal.id,await passwordHash(password)]);
+  for(const player of players)await testPool.query('INSERT INTO identity.referrals(referred_id,code) VALUES($1,$2)',[player.id,portal.code]);
+  await testPool.query('UPDATE economy.wallets SET balance=0 WHERE user_id=ANY($1::uuid[])',[players.map(p=>p.id)]);
+  return {account:portal,password,players,outsider,async author(id){return (await testPool.query('SELECT assigned_portal_account_id FROM gaming.rooms WHERE id=$1',[id])).rows[0].assigned_portal_account_id;}};
+}
