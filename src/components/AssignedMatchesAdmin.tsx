@@ -17,10 +17,13 @@ type Invitation = {
   path: string;
   expiresAt: string;
   rankingCurrency?: "ARS" | "PLAY_CHIP";
+  currency?: "ARS" | "PLAY_CHIP";
   referral?: string;
   referralCode?: string;
   entryFee?: number;
-  commissionBps?: number;
+  commissionBps?: number | null;
+  winPoints?: number;
+  lossPoints?: number;
 };
 type MatchRules = { target: 15 | 30; flor: boolean };
 type Denied = (status: 401 | 403) => void;
@@ -232,8 +235,9 @@ export function AssignedMatchesAdmin({
   const [two, setTwo] = useState<Player | null>(null);
   const [target, setTarget] = useState<MatchRules["target"]>(30);
   const [flor, setFlor] = useState(false);
-  const [win, setWin] = useState("");
-  const [loss, setLoss] = useState("");
+  const [win, setWin] = useState(ranking ? "2" : "");
+  const [loss, setLoss] = useState(ranking ? "1" : "");
+  const [uncertain, setUncertain] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<
@@ -241,6 +245,7 @@ export function AssignedMatchesAdmin({
         title: string;
         winPoints: number;
         lossPoints: number;
+        legacyArs?: boolean;
       })
     | null
   >(null);
@@ -254,10 +259,17 @@ export function AssignedMatchesAdmin({
     if (
       (!open && (!one || !two || one.id === two.id || !win || !loss)) || saving
     ) return;
-    const body = open ? {target, flor} : {
+    if (ranking && (!Number.isInteger(Number(win)) || !Number.isInteger(Number(loss)) || win === "" || loss === "" || Number(win) < 0 || Number(loss) < 0 || Number(win) > 1000 || Number(loss) > 1000)) {
+      setError("Elegí puntos enteros entre 0 y 1000.");
+      return;
+    }
+    const draft = ranking ? {target, flor, winPoints: Number(win), lossPoints: Number(loss)} : open ? {target, flor} : {
       playerOneId: one!.id, playerTwoId: two!.id, target, flor,
       winPoints: Number(win), lossPoints: Number(loss),
     };
+    const body: typeof draft = ranking && uncertain && intent.current
+      ? JSON.parse(intent.current.body) as typeof draft
+      : draft;
     const fingerprint = JSON.stringify(body);
     if (intent.current?.body !== fingerprint) {
       intent.current = { body: fingerprint, key: crypto.randomUUID() };
@@ -271,18 +283,30 @@ export function AssignedMatchesAdmin({
         body,
         intent.current.key,
       );
+      const legacyArs = ranking && (invitation.currency ?? invitation.rankingCurrency) === "ARS" && invitation.entryFee === 100000;
+      const confirmedWin = invitation.winPoints ?? (legacyArs ? 2 : undefined);
+      const confirmedLoss = invitation.lossPoints ?? (legacyArs ? 1 : undefined);
+      if (ranking && (!Number.isInteger(confirmedWin) || !Number.isInteger(confirmedLoss)))
+        throw new Error("No pudimos confirmar los puntos de la partida. Reintentá para recuperar el enlace.");
       setResult({
         ...invitation,
         title: open ? "la partida" : `${one!.displayName} vs. ${two!.displayName}`,
         target: body.target,
         flor: body.flor,
-        winPoints: ranking ? 2 : free ? 0 : Number(win),
-        lossPoints: ranking ? 1 : free ? 0 : Number(loss),
+        winPoints: ranking ? confirmedWin! : free ? 0 : Number(win),
+        lossPoints: ranking ? confirmedLoss! : free ? 0 : Number(loss),
+        legacyArs,
       });
       intent.current = null;
-      setWin("");
-      setLoss("");
+      setUncertain(false);
+      setWin(ranking ? "2" : "");
+      setLoss(ranking ? "1" : "");
     } catch (cause) {
+      if (ranking) {
+        const definitive = cause instanceof ApiError && cause.status >= 400 && cause.status < 500;
+        setUncertain(!definitive);
+        if (definitive) intent.current = null;
+      }
       reportError(cause, onDenied, setError);
     } finally {
       setSaving(false);
@@ -311,7 +335,7 @@ export function AssignedMatchesAdmin({
         </Heading>
         <p className="muted">
           {ranking
-            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. Pueden entrar a la espera sin partidas previas, depósitos ni saldo. La entrada de $1.000 ARS por jugador se valida al marcar Listo y se cobra al iniciar, cuando ambos están listos. Victoria +2 y derrota +1. Cierre semanal: sábados a las 23:59, hora argentina.`
+            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. La partida es gratuita, sin entrada en ARS ni fichas y sin partidas previas, depósitos, saldo o perfil bancario. Elegí los puntos que suma cada jugador al ganar o perder en el ranking exclusivo. Cierre semanal: sábados a las 23:59, hora argentina.`
             : free
             ? `Compartí el enlace con jugadores vinculados al referido de ${referralLabel}. Los primeros dos en entrar ocupan los lugares. Entrada: 0 patacones ficticios, sin saldo mínimo.`
             : "Creá una mesa privada 1 vs. 1, gratuita."}
@@ -341,7 +365,7 @@ export function AssignedMatchesAdmin({
           />
         </div>}
         <form onSubmit={create} aria-busy={saving}>
-          <fieldset disabled={saving}>
+          <fieldset disabled={saving || uncertain}>
             <legend>Reglas de la partida</legend>
             <div className="assigned-grid">
               <label>
@@ -370,15 +394,14 @@ export function AssignedMatchesAdmin({
               </label>
             </div>
           </fieldset>
-          {!open && <fieldset disabled={saving}>
-            <legend>Ranking diario de Patacones reales</legend>
+          {(ranking || !open) && <fieldset disabled={saving || uncertain}>
+            <legend>{ranking ? "Puntos del ranking exclusivo" : "Ranking diario de Patacones reales"}</legend>
             <p className="muted">
-              La jornada cuenta partidas iniciadas desde las 09:00 hasta antes
-              de las 03:00 del día siguiente, hora argentina.
+              {ranking ? "De 0 a 1000 puntos por resultado. Ambos valores se suman al ranking exclusivo de este referido." : "La jornada cuenta partidas iniciadas desde las 09:00 hasta antes de las 03:00 del día siguiente, hora argentina."}
             </p>
             <div className="assigned-grid">
               <label>
-                Puntos por victoria
+                {ranking ? "Puntos al ganar" : "Puntos por victoria"}
                 <input
                   type="number"
                   min={0}
@@ -390,7 +413,7 @@ export function AssignedMatchesAdmin({
                 />
               </label>
               <label>
-                Puntos que se descuentan por derrota
+                {ranking ? "Puntos al perder" : "Puntos que se descuentan por derrota"}
                 <input
                   type="number"
                   min={0}
@@ -404,6 +427,7 @@ export function AssignedMatchesAdmin({
             </div>
           </fieldset>}
           {error && <p role="alert">{error}</p>}
+          {uncertain && <p role="status">Reintentá para recuperar el enlace con las reglas y los puntos elegidos.</p>}
           <button className="primary" disabled={saving || (!open && (!one || !two))}>
             {saving ? "Creando partida…" : "Crear partida y generar enlace"}
           </button>
@@ -420,7 +444,14 @@ export function AssignedMatchesAdmin({
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
             {ranking ? (
-              <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +2 por victoria y +1 por derrota. Cupo: dos cuentas verificadas del mismo referido. Ingreso a la espera sin partidas previas, depósitos ni saldo; entrada validada al marcar Listo y cobrada al iniciar ambos listos.{result.commissionBps !== undefined && ` Comisión del pozo: ${result.commissionBps / 100}%.`}</p>
+              result.legacyArs ? (
+                <>
+                  <p role="status">Enlace anterior recuperado: conserva las condiciones originales.</p>
+                  <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder.</p>
+                </>
+              ) : (
+                <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Partida gratuita, sin entrada en ARS ni fichas. +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder. Cupo: dos cuentas verificadas del mismo referido. No requiere partidas previas, depósitos, saldo ni perfil bancario.</p>
+              )
             ) : free ? (
               <><p>Gratis · Entrada: 0 patacones ficticios.</p><p>Solo pueden entrar jugadores con el referido de {result.referral ?? referralLabel}. Cupo: 2 jugadores.</p></>
             ) : (

@@ -8,15 +8,15 @@ import {
   startBrowserApi,
   prepareReferralRankingReleaseFixture,
   referralRankingReleaseState,
-  prepareReferralRankingReleaseProfiles,
-  creditReferralRankingReleasePlayers,
   inspectReferralRankingReleasePlayers,
   expireReferralRankingReleaseInvitation,
+  cancelReferralRankingReleaseMatch,
+  prepareLegacyReferralRankingReleaseInvitation,
 } from "./browser-mail-fixture.mjs";
 
 process.env.PANEL_BROWSER_DATABASE_NAME =
   "pulperia_panel_browser_referral_release_test";
-const dir = "docs/specs/referral-ranking-eligibility-20261212/evidence";
+const dir = "docs/specs/referral-ranking-free-20261212/evidence";
 await mkdir(dir, { recursive: true });
 const base = "http://127.0.0.1:5177",
   gameBase = "http://127.0.0.1:5178",
@@ -28,7 +28,7 @@ const report = {
   status: "running",
   checkedAt: new Date().toISOString(),
   scope:
-    "Tres repos limpios de development: panel/juego React → API Nest → PostgreSQL aislado reales. Credenciales y ledger de fixture; correo simulado y proveedor bancario bloqueado. Sin usuarios ni dinero públicos.",
+    "Panel/juego React → API Nest → PostgreSQL local aislado reales. Cuentas de fixture sin financiación; correo simulado, banca deshabilitada/bloqueada. Partidas gratuitas sin movimientos de saldo. Sin usuarios ni dinero públicos.",
   checks: [],
 };
 async function request(page, path, data, key, status = 200) {
@@ -46,6 +46,7 @@ async function request(page, path, data, key, status = 200) {
 }
 function assertFirstPeriod(ranking) {
   assert.ok(ranking);
+  assert.deepEqual([ranking.currency, ranking.entryFee, ranking.configurablePoints, ranking.winPoints, ranking.lossPoints], ["PLAY_CHIP", 0, true, 2, 1]);
   assert.deepEqual(
     [ranking.startsAt, ranking.firstPrizeAt, ranking.isFirstPeriod,
       ranking.weekStartsAt, ranking.weekEndsAt],
@@ -53,12 +54,27 @@ function assertFirstPeriod(ranking) {
       "2026-12-12T03:00:00.000Z", "2026-12-20T03:00:00.000Z"],
   );
 }
-function assertNoRankingActivity(players, profiles = false) {
-  for (const player of players) assert.deepEqual(player, {
-    matches: 0, personas: profiles ? 1 : 0, destinations: profiles ? 1 : 0,
-    deposits: 0, deposittransactions: 0, journals: 0, entries: 0, settlements: 0,
-    withdrawals: 0, commissions: 0, balanceMinor: "0", availableMinor: "0",
-  });
+function assertNoRankingActivity(players, matches = 0) {
+  for (const { walletBalance, walletMovements, walletMovementSum, ...player } of players) {
+    assert.equal(walletBalance, 0);
+    assert.ok(walletMovements >= 1);
+    assert.equal(walletMovementSum, "0");
+    assert.deepEqual(player, { matches, personas: 0, destinations: 0,
+      deposits: 0, deposittransactions: 0, journals: 0, entries: 0, settlements: 0,
+      withdrawals: 0, commissions: 0, balanceMinor: "0", availableMinor: "0" });
+  }
+}
+function assertMoneyUnchanged(before, after) {
+  const money = players => players.map(({ matches, ...player }) => player);
+  assert.deepEqual(money(after), money(before));
+}
+async function dailyPoints(page) {
+  const result = {};
+  for (const currency of ["ARS", "PLAY_CHIP"]) {
+    const board = await request(page, "/ranking/daily?currency=" + currency);
+    result[currency] = board.mine;
+  }
+  return result;
 }
 function assertWaitingWithoutCharge(state, count) {
   assert.equal(state.room.status, "waiting");
@@ -104,6 +120,7 @@ async function naturalGame(pages, matchId) {
   const path = "/matches/" + matchId;
   let commands = 0,
     plays = 0;
+  let lastCommand;
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {
     const snapshots = await Promise.all(
@@ -114,7 +131,7 @@ async function naturalGame(pages, matchId) {
       assert.equal(finished.status, "finished");
       assert.equal(finished.game.finishReason, "points");
       assert.ok(plays >= 8);
-      return { finished, commands, plays, hands: finished.game.hand.number };
+      return { finished, commands, plays, hands: finished.game.hand.number, lastCommand };
     }
     let selected;
     for (const type of ["vale_cuatro", "retruco", "accept", "truco", "play"]) {
@@ -134,19 +151,17 @@ async function naturalGame(pages, matchId) {
       continue;
     }
     const { index, action, snapshot } = selected;
+    const command = { commandId: randomUUID(), expectedVersion: snapshot.version, action };
     const response = await pages[index].request.post(
       base + "/api" + path + "/commands",
       {
         headers,
-        data: {
-          commandId: randomUUID(),
-          expectedVersion: snapshot.version,
-          action,
-        },
+        data: command,
       },
     );
     if (response.status() === 409) continue;
     assert.equal(response.status(), 200, await response.text());
+    lastCommand = { index, command };
     commands++;
     if (action.type === "play") plays++;
   }
@@ -322,8 +337,9 @@ try {
   const supportInvite = await (await supportCreated).json();
   assert.equal(
     (await referralRankingReleaseState(supportInvite.roomId)).room.entry_fee,
-    100000,
+    0,
   );
+  assert.deepEqual([supportInvite.winPoints, supportInvite.lossPoints, supportInvite.rankingCurrency, supportInvite.entryFee], [2, 1, "PLAY_CHIP", 0]);
   report.checks.push(
     "Soporte crea usuario match_creator y enlace abierto de ranking desde el portal canónico del referido",
   );
@@ -341,6 +357,52 @@ try {
       exact: true,
     }),
   ).toBeVisible();
+  await expect(parent.getByLabel("Puntos al ganar", { exact: true })).toHaveValue("2");
+  await expect(parent.getByLabel("Puntos al perder", { exact: true })).toHaveValue("1");
+  await parent.getByLabel("Puntos para ganar").selectOption("15");
+  const parentEndpoint = base + "/api/referral-portal/ranking-matches";
+  const legacyKey = randomUUID();
+  const legacy = await prepareLegacyReferralRankingReleaseInvitation(fixture.parent.id, legacyKey);
+  await parent.route(parentEndpoint, route => route.continue({ headers: { ...route.request().headers(), "idempotency-key": legacyKey } }));
+  const legacyResponse = parent.waitForResponse(response => response.url() === parentEndpoint && response.request().method() === "POST");
+  await parent.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
+  const legacyRecovered = await (await legacyResponse).json();
+  assert.equal(legacyRecovered.roomId, legacy.roomId);
+  assert.equal(legacyRecovered.entryFee, 100000);
+  assert.equal(legacyRecovered.winPoints, undefined);
+  await expect(parent.getByRole("status").filter({ hasText: "Enlace anterior recuperado" })).toBeVisible();
+  await expect(parent.locator(".assigned-link")).toContainText("Entrada: $1.000 ARS por jugador");
+  await expect(parent.locator(".assigned-link")).toContainText("+2 puntos al ganar y +1 al perder");
+  await expect(parent.locator(".assigned-link")).not.toContainText("Partida gratuita");
+  assert.deepEqual([(await referralRankingReleaseState(legacy.roomId)).room.currency, (await referralRankingReleaseState(legacy.roomId)).room.entry_fee], ["ARS", 100000]);
+  await parent.unroute(parentEndpoint);
+  report.entry.legacyArsReplayPreserved = true;
+  await parent.getByLabel("Puntos al ganar", { exact: true }).fill("0");
+  await parent.getByLabel("Puntos al perder", { exact: true }).fill("0");
+  let zeroKey;
+  await parent.route(parentEndpoint, async route => {
+    zeroKey = route.request().headers()["idempotency-key"];
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    const incomplete = await response.json();
+    delete incomplete.winPoints; delete incomplete.lossPoints;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(incomplete) });
+  });
+  await parent.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
+  await expect(parent.getByRole("alert")).toContainText("No pudimos confirmar los puntos de la partida");
+  await expect(parent.getByLabel("Puntos al ganar", { exact: true })).toBeDisabled();
+  await parent.unroute(parentEndpoint);
+  const zeroResponse = parent.waitForResponse(response => response.url() === parentEndpoint && response.request().method() === "POST");
+  await parent.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
+  const zeroRetry = await zeroResponse;
+  assert.equal(zeroRetry.request().headers()["idempotency-key"], zeroKey);
+  const zero = await zeroRetry.json();
+  assert.deepEqual([zero.winPoints, zero.lossPoints, zero.rankingCurrency, zero.entryFee], [0, 0, "PLAY_CHIP", 0]);
+  await expect(parent.getByText(/\+0 puntos al ganar y \+0 al perder/)).toBeVisible();
+  await expect(parent.getByRole("status").filter({ hasText: "Enlace anterior recuperado" })).toHaveCount(0);
+  const targeted = await request(admin, "/referrals/rankings/matches", { code: fixture.code, playerOneId: affiliateIds[0], playerTwoId: affiliateIds[1], target: 15, flor: false, winPoints: 0, lossPoints: 0 }, randomUUID());
+  const targetedState = await referralRankingReleaseState(targeted.roomId);
+  assert.deepEqual([targetedState.room.currency, targetedState.room.entry_fee, targetedState.room.assigned_win_points, targetedState.room.assigned_loss_points], ["PLAY_CHIP", 0, 0, 0]);
   const page = await loginPortal(creator);
   await expect(
     page.getByRole("heading", { name: "Creador de partidas", exact: true }),
@@ -376,6 +438,29 @@ try {
   assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings")).ranking);
   await expect(page.getByLabel("Jugador 1", { exact: true })).toHaveCount(0);
   await page.getByLabel("Puntos para ganar").selectOption("15");
+  const winInput = page.getByLabel("Puntos al ganar", { exact: true });
+  const lossInput = page.getByLabel("Puntos al perder", { exact: true });
+  await expect(winInput).toHaveValue("2");
+  await expect(lossInput).toHaveValue("1");
+  await winInput.fill("-1");
+  await page.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
+  assert.equal(await winInput.evaluate(input => input.validity.rangeUnderflow), true);
+  await expect(winInput).toBeFocused();
+  await winInput.fill("1.5");
+  assert.equal(await winInput.evaluate(input => input.validity.stepMismatch), true);
+  await winInput.fill("7");
+  await lossInput.fill("1001");
+  await page.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
+  assert.equal(await lossInput.evaluate(input => input.validity.rangeOverflow), true);
+  await expect(lossInput).toBeFocused();
+  await lossInput.fill("3");
+  await winInput.focus();
+  await page.keyboard.press("Tab");
+  await expect(lossInput).toBeFocused();
+  await page.setViewportSize({ width: 320, height: 900 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: dir + "/release-free-inputs-320.png", fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const endpoint = base + "/api/referral-portal/ranking-matches";
   let invitation, key;
   await page.route(endpoint, async (route) => {
@@ -383,6 +468,8 @@ try {
     assert.deepEqual(route.request().postDataJSON(), {
       target: 15,
       flor: false,
+      winPoints: 7,
+      lossPoints: 3,
     });
     const response = await route.fetch();
     assert.equal(response.status(), 200, await response.text());
@@ -395,10 +482,15 @@ try {
   });
   await create.click();
   await expect(page.getByRole("alert")).toContainText("Revisá tu conexión");
+  await expect(winInput).toBeDisabled();
+  await expect(lossInput).toBeDisabled();
+  await expect(page.getByLabel("Puntos para ganar")).toBeDisabled();
   await page.unroute(endpoint);
   const retry = page.waitForRequest((r) => r.url() === endpoint);
   await create.click();
-  assert.equal((await retry).headers()["idempotency-key"], key);
+  const retried = await retry;
+  assert.equal(retried.headers()["idempotency-key"], key);
+  assert.deepEqual(retried.postDataJSON(), { target: 15, flor: false, winPoints: 7, lossPoints: 3 });
   await expect(page.getByLabel("Enlace de la partida")).toHaveValue(
     gameBase + invitation.path,
   );
@@ -409,9 +501,12 @@ try {
       stored.room.entry_fee,
       stored.room.referral_ranking_code,
       stored.room.assigned_portal_account_id,
+      stored.room.commission_bps,
     ],
-    ["ARS", 100000, fixture.code, creator.id],
+    ["PLAY_CHIP", 0, fixture.code, creator.id, null],
   );
+  assert.deepEqual([stored.room.assigned_win_points, stored.room.assigned_loss_points, invitation.winPoints, invitation.lossPoints], [7, 3, 7, 3]);
+  await expect(page.getByText(/\+7 puntos al ganar y \+3 al perder/)).toBeVisible();
   await page.setViewportSize({ width: 320, height: 900 });
   assert.ok(
     await page.evaluate(
@@ -428,60 +523,44 @@ try {
   const outsider = await session(fixture.outsider, gameBase);
   await request(outsider, "/rooms/" + invitation.roomId + "/join-invitation", {}, randomUUID(), 403);
   assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), 0);
-  const pages = [], readyKeys = [randomUUID(), randomUUID()];
+  const pages = [], dailyBefore = [];
   const readyPath = "/rooms/" + invitation.roomId + "/ready";
   for (const [index, player] of fixture.players.slice(0, 2).entries()) {
     const p = await session(player, gameBase);
     pages.push(p);
+    dailyBefore.push(await dailyPoints(p));
     await p.goto(gameBase + invitation.path);
     await expect(p.getByRole("button", { name: /Estoy listo/ })).toBeVisible({ timeout: 40000 });
     assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), index + 1);
+    const waiting = await request(p, "/rooms/" + invitation.roomId);
+    assert.deepEqual(waiting.referralRanking, { code: fixture.code, winPoints: 7, lossPoints: 3 });
+    await expect(p.getByRole("region", { name: "Puntos del ranking exclusivo", exact: true })).toContainText("7 puntos si ganás");
+    await expect(p.getByRole("region", { name: "Puntos del ranking exclusivo", exact: true })).toContainText("3 puntos si perdés");
     if (index === 0) {
-      await request(p, readyPath, { ready: true }, readyKeys[0], 403);
-      assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), 1);
+      const alone = await request(p, readyPath, { ready: true }, randomUUID());
+      assert.equal(alone.matchId, null);
+      assert.equal((await referralRankingReleaseState(invitation.roomId)).members[0].ready, true);
+      await request(p, readyPath, { ready: false }, randomUUID());
       assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds));
-      report.entry.readyAloneFundingGuard = true;
     }
   }
   assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds));
-  await pages[0].screenshot({ path: dir + "/release-waiting-without-fiat.png", fullPage: true });
+  await pages[0].screenshot({ path: dir + "/release-free-waiting.png", fullPage: true });
   report.entry.waitingJoinWithoutFiat = true;
   const third = await session(fixture.players[2], gameBase);
   await request(third, "/rooms/" + invitation.roomId + "/join-invitation", {}, randomUUID(), 409);
   const joinKey = randomUUID();
   await request(pages[0], "/rooms/" + invitation.roomId + "/join-invitation", {}, joinKey);
   await request(pages[0], "/rooms/" + invitation.roomId + "/join-invitation", {}, joinKey);
-  for (const [index, p] of pages.entries()) {
-    await request(p, readyPath, { ready: true }, readyKeys[index], 403);
-    assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), 2);
-  }
-  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds));
-  await request(pages[0], readyPath, { ready: false }, randomUUID());
-  const control = await session(fixture.fiatControl, gameBase);
-  const regular = await request(control, "/rooms", { target: 15, flor: false, visibility: "public", entryFee: 100000, currency: "ARS", expectedCommissionBps: 1000, tableThemeId: "pulperia", cardBackId: "clasico" }, randomUUID());
-  await request(pages[0], "/rooms/" + regular.id + "/join", {}, randomUUID(), 403);
-  assert.equal((await referralRankingReleaseState(regular.id)).members.length, 1);
-  await prepareReferralRankingReleaseProfiles(affiliateIds);
-  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds), true);
-  await request(pages[0], "/rooms/" + regular.id + "/join", {}, randomUUID(), 409);
-  assert.equal((await referralRankingReleaseState(regular.id)).members.length, 1);
-  await request(control, "/rooms/" + regular.id + "/leave", {}, randomUUID());
-  for (const [index, p] of pages.entries()) {
-    await request(p, readyPath, { ready: true }, readyKeys[index], 409);
-    assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), 2);
-  }
-  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds), true);
-  report.entry.readyFundingGuard = true;
-  report.entry.regularArsGuardPreserved = true;
   const expired = await request(page, "/referral-portal/ranking-matches", { target: 15, flor: false }, randomUUID());
+  assert.deepEqual([expired.winPoints, expired.lossPoints], [2, 1]);
   await expireReferralRankingReleaseInvitation(expired.roomId);
   await request(third, "/rooms/" + expired.roomId + "/join-invitation", {}, randomUUID(), 409);
   const expiredState = await referralRankingReleaseState(expired.roomId);
   assert.equal(expiredState.room.status, "closed");
   assert.equal(expiredState.room.match_id, null);
-  assert.deepEqual([expiredState.members.length, expiredState.entries.length, expiredState.premium.length], [0, 0, 0]);
-  report.entry.expiryAndCapacityPreserved = true;
-  await creditReferralRankingReleasePlayers(affiliateIds);
+  assert.equal(expiredState.members.length, 0);
+  const readyKeys = [randomUUID(), randomUUID()];
   const oneReady = await request(pages[0], readyPath, { ready: true }, readyKeys[0]);
   assert.equal(oneReady.matchId, null);
   let firstReadyState = await referralRankingReleaseState(invitation.roomId);
@@ -491,8 +570,14 @@ try {
   assert.ok(started.matchId);
   const replay = await request(pages[1], readyPath, { ready: true }, readyKeys[1]);
   assert.equal(replay.matchId, started.matchId);
-  report.entry.failedReadyRetryAndStartOnce = true;
-  report.checks.push("Afiliados nuevos sin historia/persona/depósitos/destinos/saldo ingresan a la espera; Listo403/409 revierte estado y no cobra; perfiles y crédito sólo fixture habilitan reintento e inicio único. ARS normal conserva su guardia; ajeno/cupo/expiración e idempotencia intactos");
+  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds), 1);
+  assertMoneyUnchanged(initialPlayers, await inspectReferralRankingReleasePlayers(affiliateIds));
+  report.entry.readyWithoutFiat = true;
+  report.entry.startWithoutFiat = true;
+  report.entry.defaultAndZeroPoints = true;
+  report.entry.immutableRetry = true;
+  report.entry.expiryAndCapacityPreserved = true;
+  report.checks.push("Ranking PLAY_CHIP0: ingreso, Listo e inicio sin perfil/depósitos/ARS; defaults2/1,0/0 y custom7/3, foco/rango/320 y reintento inmutable comprobados. Ajeno/cupo/expiración y roles conservados");
   await expect
     .poll(
       async () =>
@@ -502,11 +587,11 @@ try {
   stored = await referralRankingReleaseState(invitation.roomId);
   assert.deepEqual(
     stored.entries.map((e) => Number(e.stake_minor)),
-    [100000, 100000],
+    [],
   );
   assert.deepEqual(
     stored.premium.map((p) => p.commission_bps),
-    [250, 250],
+    [],
   );
   for (const p of pages) await expect(p.locator(".game-table")).toBeVisible();
   await pages[0].screenshot({
@@ -514,6 +599,7 @@ try {
     fullPage: true,
   });
   const played = await naturalGame(pages, stored.room.match_id);
+  assert.deepEqual(played.finished.referralRanking, { code: fixture.code, winPoints: 7, lossPoints: 3 });
   report.game = {
     commands: played.commands,
     plays: played.plays,
@@ -526,7 +612,7 @@ try {
   for (let index = 0; index < pages.length; index++) {
     const board = await request(pages[index], "/referrals/ranking");
     assertFirstPeriod(board.ranking);
-    assert.equal(board.ranking.mine.points, index === winner ? 2 : 1);
+    assert.equal(board.ranking.mine.points, index === winner ? 7 : 3);
     assert.equal(board.ranking.mine.played, 1);
   }
   for (const week of ["2026-12-12", "2026-12-13", "2026-12-19"]) {
@@ -550,13 +636,36 @@ try {
   };
   report.checks.push("Primer período12–19 y primera entrega19/12 a23:59:59BA confirmados por API; fechas12/13/19 normalizan igual, pre12 y20 futuro devuelven400");
   stored = await referralRankingReleaseState(invitation.roomId);
-  assert.deepEqual(
-    stored.credits.map((c) => [c.bps, Number(c.amount_minor)]),
-    [[500, 10000]],
-  );
+  assert.deepEqual(stored.credits, []);
   report.checks.push(
-    "Dos afiliados reales del fixture juegan cartas y cantos legales hasta15 puntos, sin resign ni modificar estado: ganador2/perdedor1; tercero y ajeno rechazados; comisión1000bps y premium250bps/asiento conservados",
+    "Dos afiliados nuevos sin finanzas juegan gratis con comandos legales hasta15: exclusivo ganador7/perdedor3; sin movimientos de fichas/ARS ni puntos diarios",
   );
+  assert.ok(played.lastCommand);
+  await request(pages[played.lastCommand.index], "/matches/" + stored.room.match_id + "/commands", played.lastCommand.command);
+  for (const [index, p] of pages.entries()) {
+    assert.deepEqual(await dailyPoints(p), dailyBefore[index]);
+    assert.equal((await request(p, "/ranking/daily/matches/" + stored.room.match_id)).result, null);
+    assert.equal((await request(p, "/referrals/ranking")).ranking.mine.points, index === winner ? 7 : 3);
+  }
+  const cancelled = await request(page, "/referral-portal/ranking-matches", { target: 15, flor: false, winPoints: 999, lossPoints: 888 }, randomUUID());
+  for (const p of pages) await request(p, "/rooms/" + cancelled.roomId + "/join-invitation", {}, randomUUID());
+  await request(pages[0], "/rooms/" + cancelled.roomId + "/ready", { ready: true }, randomUUID());
+  const cancelStart = await request(pages[1], "/rooms/" + cancelled.roomId + "/ready", { ready: true }, randomUUID());
+  await cancelReferralRankingReleaseMatch(cancelStart.matchId);
+  assert.equal((await request(pages[0], "/matches/" + cancelStart.matchId)).status, "cancelled");
+  for (const [index, p] of pages.entries()) {
+    const afterCancel = (await request(p, "/referrals/ranking")).ranking;
+    assert.equal(afterCancel.mine.points, index === winner ? 7 : 3);
+    assert.equal(afterCancel.mine.played, 1);
+    assert.deepEqual(await dailyPoints(p), dailyBefore[index]);
+  }
+  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(affiliateIds), 2);
+  assertMoneyUnchanged(initialPlayers, await inspectReferralRankingReleasePlayers(affiliateIds));
+  report.entry.noMoneyMovements = true;
+  report.game.winPoints = stored.room.assigned_win_points;
+  report.game.lossPoints = stored.room.assigned_loss_points;
+  report.game.exclusiveOnly = true;
+  report.game.replayAndCancellationWithoutExtraPoints = true;
   const winPage = pages[winner];
   await winPage.goto(gameBase + "/lobby");
   await expect(
@@ -585,7 +694,7 @@ try {
   await expect(winPage.getByLabel("Período a consultar", { exact: true })).toHaveAttribute("min", "2026-12-12");
   await expect(
     winPage.locator(".exclusive-ranking-list li").filter({ hasText: "· Vos" }),
-  ).toContainText("2 pts");
+  ).toContainText("7 pts");
   await winPage.setViewportSize({ width: 320, height: 900 });
   assert.ok(
     await winPage.evaluate(

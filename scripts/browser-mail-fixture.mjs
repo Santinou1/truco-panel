@@ -335,7 +335,7 @@ export async function preparePortalCreatorFixture(adminId) {
 
 // This fixture is guarded before creating any account or synthetic ARS ledger row.
 // It is never callable against development, testing-public or production databases.
-export async function prepareReferralRankingReleaseFixture({ funded = true } = {}) {
+export async function prepareReferralRankingReleaseFixture({ funded = false } = {}) {
   assertTestMail();
   const actual = (await testPool.query("SELECT current_database() AS name")).rows[0].name;
   if (actual !== "pulperia_panel_browser_referral_release_test") throw Error("Ranking release fixture requires its dedicated isolated database");
@@ -348,10 +348,10 @@ export async function prepareReferralRankingReleaseFixture({ funded = true } = {
   const { FiatCrypto } = require("./dist/modules/fiat/fiat-crypto.js");
   const { CresiumClient } = require("./dist/modules/cresium/cresium.module.js");
   const { randomBytes } = await import("node:crypto");
-  Object.assign(testApp.get(CONFIG), { FIAT_DEPOSITS_ENABLED:"1",FIAT_WITHDRAWALS_ENABLED:"0",FIAT_DEPOSIT_PILOT:"0",CRESIUM_COMPANY_ID:"42",CRESIUM_ENVIRONMENT:"sandbox",liveCresiumTesting:false,liveCresiumProduction:false });
+  Object.assign(testApp.get(CONFIG), { FIAT_DEPOSITS_ENABLED:funded?"1":"0",FIAT_WITHDRAWALS_ENABLED:"0",FIAT_DEPOSIT_PILOT:"0",CRESIUM_COMPANY_ID:"42",CRESIUM_ENVIRONMENT:"sandbox",liveCresiumTesting:false,liveCresiumProduction:false });
   const crypto = testApp.get(FiatCrypto); crypto.key = randomBytes(32);
   testApp.get(CresiumClient).request = async () => { throw Error("No external banking requests are allowed in this fixture"); };
-  await testPool.query("UPDATE economy_fiat.game_settings SET enabled=true,commission_bps=1000,min_entry_minor=100000");
+  await testPool.query("UPDATE economy_fiat.game_settings SET enabled=$1,commission_bps=1000,min_entry_minor=100000",[funded]);
   const users=testApp.get(UsersService),sessions=testApp.get(SessionService),referrals=testApp.get(ReferralsService),portalAuth=testApp.get(PortalAuthService);
   const suffix=randomUUID().replaceAll("-","").slice(0,8);
   async function account(name,email=`${randomUUID()}@example.test`) {
@@ -374,11 +374,24 @@ export async function prepareReferralRankingReleaseFixture({ funded = true } = {
   await testPool.query("UPDATE identity.referral_partners SET enabled=true,commission_bps=250 WHERE code=$1",[codeOwner.code]);
   const players=[await account("GoldUno"),await account("GoldDos"),await account("GoldTres")],outsider=await account("Ajeno");
   for(const player of players)await referrals.link(player.id,codeOwner.code);
-  const fiatControl=funded?undefined:await account("ControlARS");
-  const fundedIds=funded?players.map(player=>player.id):[fiatControl.id];
-  await prepareReferralRankingReleaseProfiles(fundedIds);
-  await creditReferralRankingReleasePlayers(fundedIds);
-  return {admin,parent:{...parent,password},players,outsider,fiatControl,code:codeOwner.code,alias:"trucogold"};
+  if(!funded){
+    // Keep the canonical signup bonus, then model it spent before the measured game.
+    // The fixture stays balanced and proves free play with zero available PLAY_CHIP.
+    const {WalletService}=require("./dist/modules/wallet/wallet.service.js");
+    const wallet=testApp.get(WalletService);
+    await testPool.transaction(async tx=>{
+      for(const player of players){
+        const balance=await wallet.lockBalance(tx,player.id);
+        if(balance>0)await wallet.purchase(tx,player.id,balance,"free-ranking-fixture:"+randomUUID());
+      }
+    });
+  }
+  if(funded){
+    const fundedIds=players.map(player=>player.id);
+    await prepareReferralRankingReleaseProfiles(fundedIds);
+    await creditReferralRankingReleasePlayers(fundedIds);
+  }
+  return {admin,parent:{...parent,password},players,outsider,code:codeOwner.code,alias:"trucogold"};
 }
 
 export async function referralRankingReleaseState(roomId) {
@@ -433,7 +446,10 @@ export async function inspectReferralRankingReleasePlayers(userIds) {
       (SELECT count(*)::int FROM economy_fiat.match_entries WHERE user_id=$1) AS entries,
       (SELECT count(*)::int FROM economy_fiat.match_settlements WHERE user_id=$1) AS settlements,
       (SELECT count(*)::int FROM economy_fiat.withdrawals WHERE user_id=$1) AS withdrawals,
-      (SELECT count(*)::int FROM economy_fiat.referral_commissions WHERE owner_id=$1) AS commissions`,[id]);
+      (SELECT count(*)::int FROM economy_fiat.referral_commissions WHERE owner_id=$1) AS commissions,
+      (SELECT balance FROM economy.wallets WHERE user_id=$1) AS "walletBalance",
+      (SELECT count(*)::int FROM economy.movements WHERE user_id=$1) AS "walletMovements",
+      (SELECT COALESCE(sum(amount),0)::text FROM economy.movements WHERE user_id=$1) AS "walletMovementSum"`,[id]);
     const balance=await fiatBalances(testPool,id,["42","sandbox"]);
     result.push({...counts,balanceMinor:balance.balance_minor,availableMinor:balance.available_balance_minor});
   }
@@ -444,4 +460,23 @@ export async function expireReferralRankingReleaseInvitation(roomId) {
   await assertReferralRankingReleaseDatabase();
   const result=await testPool.query("UPDATE gaming.rooms SET expires_at=now()-interval '1 second' WHERE id=$1 AND referral_ranking_code IS NOT NULL AND match_id IS NULL",[roomId]);
   if(result.rowCount!==1)throw Error("Expected one isolated unstarted ranking invitation");
+}
+
+export async function cancelReferralRankingReleaseMatch(matchId) {
+  await assertReferralRankingReleaseDatabase();
+  const {MatchesService}=require("./dist/modules/matches/matches.service.js");
+  await testPool.transaction(tx=>testApp.get(MatchesService).cancelTournamentMatch(tx,matchId));
+}
+
+export async function prepareLegacyReferralRankingReleaseInvitation(accountId, key) {
+  await assertReferralRankingReleaseDatabase();
+  const {Receipts}=require("./dist/modules/online/online.module.js");
+  const {rows:[authority]}=await testPool.query("SELECT a.code,c.owner_id FROM identity.referral_portal_accounts a JOIN identity.referral_codes c ON c.code=a.code WHERE a.id=$1 AND a.role='admin' AND a.revoked_at IS NULL",[accountId]);
+  if(!authority)throw Error("Expected active isolated portal administrator");
+  return testPool.transaction(tx=>testApp.get(Receipts).run(tx,"room:open-referral-ranking:"+accountId,authority.owner_id,key,{target:15,flor:false},async()=>{
+    const roomId=randomUUID();
+    const {rows:[room]}=await tx.query(`INSERT INTO gaming.rooms(id,creator_id,target,flor,entry_fee,currency,commission_bps,visibility,expires_at,assigned_by,assigned_win_points,assigned_loss_points,assigned_portal_account_id,referral_join_code,referral_ranking_code)
+      VALUES($1,$2,15,false,100000,'ARS',1000,'private',now()+interval '24 hours',$2,2,1,$3,$4,$4) RETURNING expires_at AS "expiresAt"`,[roomId,authority.owner_id,accountId,authority.code]);
+    return {roomId,path:"/invitacion/"+roomId,...room,rankingCurrency:"ARS",entryFee:100000,referralCode:authority.code,commissionBps:1000};
+  }));
 }
