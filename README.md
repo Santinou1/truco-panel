@@ -165,3 +165,11 @@ En **Referidos → Ir al panel → Crear usuario**, soporte puede crear un acces
 El formulario general de soporte **Crear partida gratis** usa enlaces restringidos a TrucoGold. Las salas anteriores asignadas a dos cuentas conservan su acceso; la nueva pantalla no incluye selectores de participantes. La suite de navegador verifica una cuenta sin código rechazada en el juego, dos afiliados jugando con saldo cero y un tercero rechazado por cupo.
 
 En Referidos → Accesos y códigos premium se configura la comisión por jugador de cada código (0–5%). El panel muestra el porcentaje guardado con uno y con dos del mismo código. Guardar afecta próximas partidas; cada código conserva su propio porcentaje.
+
+## Ranking exclusivo por código de referido
+
+En **Referidos → Rankings exclusivos**, el administrador general habilita cada código y edita título, imagen y premio semanal. La imagen admite una URL HTTPS/ruta publicada o un archivo PNG/JPG/WebP preparado por el navegador. Los resultados actuales y las semanas anteriores se consultan desde **Ver posiciones**. El cierre es los sábados a las 23:59, hora argentina.
+
+El portal existente `/referidos` incorpora **Crear partida de ranking** para sus administradores y creadores de partidas; soporte dispone del mismo formulario desde **Ir al panel**. Genera un enlace de 24 horas para los primeros dos jugadores verificados vinculados al código. La API fija entrada **$1.000 ARS por jugador**, cobra al marcar ambos Listo y suma **2 puntos al ganador y 1 al perdedor** en el ranking exclusivo. Se conservan la modalidad gratuita, los permisos/cookies actuales y el porcentaje premium individual de cada código. El premio anunciado se administra por fuera de la aplicación.
+
+Verificación integrada desde los tres repositorios instalados y backend compilado: `node scripts/verify-referral-ranking-release.mjs`. El runner usa exclusivamente `pulperia_panel_browser_referral_release_test`, API 3004/panel 5177/juego 5178; crea sesiones y ledger sintéticos bajo una comprobación del nombre exacto de DB, bloquea el proveedor bancario y juega una partida completa a 15 puntos con acciones legales. No crea cuentas ni dinero públicos. No ejecutarlo en paralelo con otros runners que usen esos puertos.

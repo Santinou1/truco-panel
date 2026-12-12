@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, message } from "../api";
 import { ReferralTracking } from "./ReferralTracking";
 import { ReferralPortalAdmin } from "./ReferralPortalAdmin";
+import { ReferralRankingsAdmin } from "./ReferralRankingsAdmin";
 import "./referrals-admin.css";
 
 type Account = { id: string; displayName: string; email: string; code: string | null };
@@ -96,6 +97,7 @@ export function ReferralsAdmin({ userId, onDenied, onCreateMatch }: { userId: st
       {notice && <p className="panel referrals-admin-notice" role="status">{notice}</p>}
       <ReferralTracking revision={trackingRevision} onFailure={failure} />
       <ReferralPortalAdmin userId={userId} onDenied={onDenied} />
+      <ReferralRankingsAdmin onFailure={failure} onChanged={() => setTrackingRevision(value => value + 1)} />
       <section className="panel referrals-admin-panel" aria-labelledby="referral-code-admin">
         <h2 id="referral-code-admin">Asignar un código</h2>
         <p>Buscá una cuenta verificada. El código de cuatro dígitos queda asociado a la cuenta.</p>

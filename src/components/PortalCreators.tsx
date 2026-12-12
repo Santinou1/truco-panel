@@ -67,7 +67,7 @@ export function PortalCreators({ endpoint, code, onDenied }: {
 
   return <section className="panel portal-access" aria-labelledby="portal-creators-title">
     <h2 id="portal-creators-title">Crear usuario</h2>
-    <p>Creá un acceso para el código {code}. Su rol será Creador de partidas y solo podrá crear partidas gratis entre jugadores vinculados a este código.</p>
+    <p>Creá un acceso para el código {code}. Su rol será Creador de partidas y podrá crear partidas gratis y partidas del ranking exclusivo habilitado para este código.</p>
     <form onSubmit={create} aria-busy={busy} aria-label="Crear usuario referido">
       <fieldset disabled={busy}>
         <legend>Nuevo usuario</legend>
