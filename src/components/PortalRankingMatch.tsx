@@ -81,11 +81,10 @@ export function PortalRankingMatch({
           ARS/semanales. Cierre: sábados a las 23:59, hora argentina.
         </p>
         <p>
-          El enlace reserva dos lugares para cuentas verificadas con este
-          código. Pueden entrar a la espera sin partidas previas, depósitos ni
-          saldo. Al marcar Listo se valida la entrada de $1.000 ARS por jugador;
-          se cobra al iniciar, cuando ambos están listos. Victoria: 2 puntos;
-          derrota: 1 punto.
+          Partidas gratuitas para dos cuentas verificadas vinculadas a este
+          código. No usan ARS ni fichas y no requieren partidas previas,
+          depósitos, saldo o perfil bancario. Elegí cuántos puntos suma cada
+          jugador al ganar o perder en el ranking exclusivo.
         </p>
       </section>
       <AssignedMatchesAdmin
