@@ -12,6 +12,9 @@ type Row = {
   lost: number;
 };
 type Ranking = {
+  startsAt: string;
+  firstPrizeAt: string;
+  isFirstPeriod: boolean;
   weekStartsAt: string;
   weekEndsAt: string;
   items: Row[];
@@ -22,6 +25,13 @@ type Ranking = {
 };
 const date = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium",
+  timeZone: "America/Argentina/Buenos_Aires",
+});
+
+const inputDate = new Intl.DateTimeFormat("en-CA", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
   timeZone: "America/Argentina/Buenos_Aires",
 });
 
@@ -39,6 +49,7 @@ export function ReferralRankingStandings({
   const [week, setWeek] = useState("");
   const [offset, setOffset] = useState(0);
   const [ranking, setRanking] = useState<Ranking>();
+  const [calendar, setCalendar] = useState<{ code: string; startsAt: string }>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -54,7 +65,10 @@ export function ReferralRankingStandings({
       `/admin/referrals/rankings/${encodeURIComponent(code)}/standings?${params}`,
     )
       .then((data) => {
-        if (active) setRanking(data.ranking);
+        if (active) {
+          setRanking(data.ranking);
+          setCalendar({ code, startsAt: data.ranking.startsAt });
+        }
       })
       .catch((cause) => {
         if (active) onFailure(cause, setError);
@@ -76,9 +90,14 @@ export function ReferralRankingStandings({
       </div>
       <div className="referrals-admin-actions">
         <label>
-          Fecha de la semana a consultar
+          Fecha del período a consultar
           <input
             type="date"
+            min={
+              calendar?.code === code && calendar.startsAt
+                ? inputDate.format(new Date(calendar.startsAt))
+                : undefined
+            }
             value={week}
             onChange={(event) => {
               setWeek(event.target.value);
@@ -95,7 +114,7 @@ export function ReferralRankingStandings({
             setAttempt((value) => value + 1);
           }}
         >
-          Consultar semana actual
+          Consultar período actual
         </button>
       </div>
       {error ? (
@@ -114,10 +133,16 @@ export function ReferralRankingStandings({
       ) : (
         <>
           <p>
-            Del {date.format(new Date(ranking.weekStartsAt))} al{" "}
+            Período del {date.format(new Date(ranking.weekStartsAt))} al{" "}
             {date.format(new Date(new Date(ranking.weekEndsAt).getTime() - 1))}.
             Cierre a las 23:59:59, hora argentina.
           </p>
+          {ranking.isFirstPeriod && (
+            <p>
+              Primera entrega de premios:{" "}
+              {date.format(new Date(ranking.firstPrizeAt))}.
+            </p>
+          )}
           {!!ranking.pendingMatches && (
             <p role="status">
               {ranking.pendingMatches === 1
@@ -126,13 +151,13 @@ export function ReferralRankingStandings({
             </p>
           )}
           {ranking.total === 0 ? (
-            <p role="status">No hay partidas puntuadas en esta semana.</p>
+            <p role="status">No hay partidas puntuadas en este período.</p>
           ) : (
             <>
               <div
                 className="referrals-tracking-table"
                 role="region"
-                aria-label={`Clasificación semanal de ${label}`}
+                aria-label={`Clasificación del período de ${label}`}
                 tabIndex={0}
               >
                 <table>

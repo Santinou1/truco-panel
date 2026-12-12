@@ -12,7 +12,7 @@ import {
 
 process.env.PANEL_BROWSER_DATABASE_NAME =
   "pulperia_panel_browser_referral_release_test";
-const dir = "docs/specs/referral-exclusive-ranking-20261212/evidence";
+const dir = "docs/specs/referral-ranking-launch-20261212/evidence";
 await mkdir(dir, { recursive: true });
 const base = "http://127.0.0.1:5177",
   gameBase = "http://127.0.0.1:5178",
@@ -39,6 +39,15 @@ async function request(page, path, data, key, status = 200) {
   );
   assert.equal(result.status(), status, await result.text());
   return result.json();
+}
+function assertFirstPeriod(ranking) {
+  assert.ok(ranking);
+  assert.deepEqual(
+    [ranking.startsAt, ranking.firstPrizeAt, ranking.isFirstPeriod,
+      ranking.weekStartsAt, ranking.weekEndsAt],
+    ["2026-12-12T03:00:00.000Z", "2026-12-20T02:59:59.000Z", true,
+      "2026-12-12T03:00:00.000Z", "2026-12-20T03:00:00.000Z"],
+  );
 }
 async function session(account, origin = base) {
   const context = await browser.newContext({
@@ -341,6 +350,8 @@ try {
       exact: true,
     }),
   ).toBeVisible();
+  assertFirstPeriod((await request(page, "/referral-portal/ranking")).ranking);
+  assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings")).ranking);
   await expect(page.getByLabel("Jugador 1", { exact: true })).toHaveCount(0);
   await page.getByLabel("Puntos para ganar").selectOption("15");
   const endpoint = base + "/api/referral-portal/ranking-matches";
@@ -452,9 +463,30 @@ try {
   assert.ok(winner === 0 || winner === 1);
   for (let index = 0; index < pages.length; index++) {
     const board = await request(pages[index], "/referrals/ranking");
+    assertFirstPeriod(board.ranking);
     assert.equal(board.ranking.mine.points, index === winner ? 2 : 1);
     assert.equal(board.ranking.mine.played, 1);
   }
+  for (const week of ["2026-12-12", "2026-12-13", "2026-12-19"]) {
+    assertFirstPeriod((await request(pages[0], "/referrals/ranking?week=" + week)).ranking);
+    assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings?week=" + week)).ranking);
+  }
+  for (const week of ["2026-12-11", "2026-12-20"]) {
+    await request(pages[0], "/referrals/ranking?week=" + week, undefined, undefined, 400);
+    await request(admin, "/admin/referrals/rankings/trucogold/standings?week=" + week, undefined, undefined, 400);
+  }
+  report.calendar = {
+    firstPeriodVerified: true,
+    startsAt: "2026-12-12T03:00:00.000Z",
+    firstPrizeAt: "2026-12-20T02:59:59.000Z",
+    weekStartsAt: "2026-12-12T03:00:00.000Z",
+    weekEndsAt: "2026-12-20T03:00:00.000Z",
+    normalizedDates: ["2026-12-12", "2026-12-13", "2026-12-19"],
+    prelaunchRejected: true,
+    futurePeriodRejected: true,
+    observedVia: ["affiliate", "portal-match-creator", "general-admin"],
+  };
+  report.checks.push("Primer período12–19 y primera entrega19/12 a23:59:59BA confirmados por API; fechas12/13/19 normalizan igual, pre12 y20 futuro devuelven400");
   stored = await referralRankingReleaseState(invitation.roomId);
   assert.deepEqual(
     stored.credits.map((c) => [c.bps, Number(c.amount_minor)]),
@@ -482,10 +514,13 @@ try {
   await winPage.keyboard.press("Enter");
   await expect(
     winPage.getByRole("heading", {
-      name: "Posiciones de la semana",
+      name: "Posiciones del período",
       exact: true,
     }),
   ).toBeVisible();
+  await expect(winPage.getByText("Período del 12 de diciembre al 19 de diciembre.", { exact: true })).toBeVisible();
+  await expect(winPage.locator(".exclusive-ranking-first-prize")).toContainText("sábado 19 de diciembre");
+  await expect(winPage.getByLabel("Período a consultar", { exact: true })).toHaveAttribute("min", "2026-12-12");
   await expect(
     winPage.locator(".exclusive-ranking-list li").filter({ hasText: "· Vos" }),
   ).toContainText("2 pts");
@@ -504,17 +539,22 @@ try {
     .getByRole("button", { name: "Ver posiciones de trucogold", exact: true })
     .click();
   await expect(
-    admin.getByRole("region", { name: "Clasificación semanal de trucogold" }),
+    admin.getByRole("region", { name: "Clasificación del período de trucogold" }),
   ).toContainText(fixture.players[winner].name);
-  const oldDate = new Date(Date.now() - 14 * 86400000)
-    .toISOString()
-    .slice(0, 10);
-  await admin.getByLabel("Fecha de la semana a consultar").fill(oldDate);
-  await expect(
-    admin.getByText("No hay partidas puntuadas en esta semana.", {
-      exact: true,
-    }),
-  ).toBeVisible();
+  const periodDate = admin.getByLabel("Fecha del período a consultar");
+  await expect(periodDate).toHaveAttribute("min", "2026-12-12");
+  await expect(admin.getByText("Período del 12 dic 2026 al 19 dic 2026. Cierre a las 23:59:59, hora argentina.", { exact: true })).toBeVisible();
+  await expect(admin.getByText("Primera entrega de premios: 19 dic 2026.", { exact: true })).toBeVisible();
+  await admin.locator(".referral-ranking-standings").screenshot({ path: dir + "/release-period-admin.png" });
+  await periodDate.fill("2026-12-19");
+  await expect(admin.getByRole("region", { name: "Clasificación del período de trucogold" })).toContainText(fixture.players[winner].name);
+  const prelaunch = admin.waitForResponse(response => response.url().includes("/standings?") && response.url().includes("week=2026-12-11"));
+  await periodDate.fill("2026-12-11");
+  assert.equal((await prelaunch).status(), 400);
+  await expect(admin.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
+  await expect(periodDate).toHaveAttribute("min", "2026-12-12");
+  await admin.getByRole("button", { name: "Consultar período actual", exact: true }).click();
+  await expect(admin.getByRole("region", { name: "Clasificación del período de trucogold" })).toContainText(fixture.players[winner].name);
   report.checks.push(
     "Hero original con imagen editable y50.000semanales, posiciones reales, teclado, móvil320 e historial semanal general",
   );
