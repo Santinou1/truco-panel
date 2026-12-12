@@ -311,7 +311,7 @@ export function AssignedMatchesAdmin({
         </Heading>
         <p className="muted">
           {ranking
-            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. Entrada fija: $1.000 ARS por jugador; victoria +2 y derrota +1. Las entradas se cobran cuando ambos marcan Listo. Cierre semanal: sábados a las 23:59, hora argentina.`
+            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. Pueden entrar a la espera sin partidas previas, depósitos ni saldo. La entrada de $1.000 ARS por jugador se valida al marcar Listo y se cobra al iniciar, cuando ambos están listos. Victoria +2 y derrota +1. Cierre semanal: sábados a las 23:59, hora argentina.`
             : free
             ? `Compartí el enlace con jugadores vinculados al referido de ${referralLabel}. Los primeros dos en entrar ocupan los lugares. Entrada: 0 patacones ficticios, sin saldo mínimo.`
             : "Creá una mesa privada 1 vs. 1, gratuita."}
@@ -420,7 +420,7 @@ export function AssignedMatchesAdmin({
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
             {ranking ? (
-              <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +2 por victoria y +1 por derrota. Cupo: dos cuentas verificadas del mismo referido.{result.commissionBps !== undefined && ` Comisión del pozo: ${result.commissionBps / 100}%.`}</p>
+              <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +2 por victoria y +1 por derrota. Cupo: dos cuentas verificadas del mismo referido. Ingreso a la espera sin partidas previas, depósitos ni saldo; entrada validada al marcar Listo y cobrada al iniciar ambos listos.{result.commissionBps !== undefined && ` Comisión del pozo: ${result.commissionBps / 100}%.`}</p>
             ) : free ? (
               <><p>Gratis · Entrada: 0 patacones ficticios.</p><p>Solo pueden entrar jugadores con el referido de {result.referral ?? referralLabel}. Cupo: 2 jugadores.</p></>
             ) : (

@@ -82,8 +82,10 @@ export function PortalRankingMatch({
         </p>
         <p>
           El enlace reserva dos lugares para cuentas verificadas con este
-          código. Entrada: $1.000 ARS por jugador; 2 puntos por victoria y 1 por
-          derrota.
+          código. Pueden entrar a la espera sin partidas previas, depósitos ni
+          saldo. Al marcar Listo se valida la entrada de $1.000 ARS por jugador;
+          se cobra al iniciar, cuando ambos están listos. Victoria: 2 puntos;
+          derrota: 1 punto.
         </p>
       </section>
       <AssignedMatchesAdmin

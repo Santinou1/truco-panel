@@ -335,7 +335,7 @@ export async function preparePortalCreatorFixture(adminId) {
 
 // This fixture is guarded before creating any account or synthetic ARS ledger row.
 // It is never callable against development, testing-public or production databases.
-export async function prepareReferralRankingReleaseFixture() {
+export async function prepareReferralRankingReleaseFixture({ funded = true } = {}) {
   assertTestMail();
   const actual = (await testPool.query("SELECT current_database() AS name")).rows[0].name;
   if (actual !== "pulperia_panel_browser_referral_release_test") throw Error("Ranking release fixture requires its dedicated isolated database");
@@ -373,25 +373,75 @@ export async function prepareReferralRankingReleaseFixture() {
   await testPool.query("UPDATE identity.referral_portal_accounts SET password_hash=$2,activated_at=now(),revoked_at=NULL,failed_attempts=0,locked_until=NULL WHERE id=$1",[parent.id,await passwordHash(password)]);
   await testPool.query("UPDATE identity.referral_partners SET enabled=true,commission_bps=250 WHERE code=$1",[codeOwner.code]);
   const players=[await account("GoldUno"),await account("GoldDos"),await account("GoldTres")],outsider=await account("Ajeno");
-  for(const player of players){
-    await referrals.link(player.id,codeOwner.code);
-    const order=randomUUID(),deposit=randomUUID(),amount=1000000;
-    const bank={type:"CBU",value:"0000000000000000000001",uuid:"20000000001"};
-    await testPool.query("INSERT INTO identity.personas(user_id,details_ciphertext) VALUES($1,'isolated-ranking-fixture-only')",[player.id]);
-    await testPool.query("INSERT INTO economy_fiat.withdrawal_destinations(user_id,account_fingerprint,account_ciphertext,id) VALUES($1,$2,$3,$4)",[player.id,crypto.accountFingerprint(bank.value),crypto.encrypt(JSON.stringify(bank),"origin:"+player.id),randomUUID()]);
-    await testPool.query("INSERT INTO economy_fiat.deposit_orders(id,user_id,request_id,company_id,amount_minor,alias) VALUES($1,$2,$3,'42',$4,$5)",[order,player.id,randomUUID(),amount,"fixture-"+order]);
-    await testPool.query("INSERT INTO economy_fiat.deposit_transactions(id,order_id,company_id,provider_transaction_id,gross_minor,net_minor) VALUES($1,$2,'42',$3,$4,$4)",[deposit,order,randomUUID(),amount]);
-    await testPool.query("INSERT INTO economy_fiat.journal_entries(deposit_id,user_id,amount_minor) VALUES($1,$2,$3)",[deposit,player.id,amount]);
-  }
-  return {admin,parent:{...parent,password},players,outsider,code:codeOwner.code,alias:"trucogold"};
+  for(const player of players)await referrals.link(player.id,codeOwner.code);
+  const fiatControl=funded?undefined:await account("ControlARS");
+  const fundedIds=funded?players.map(player=>player.id):[fiatControl.id];
+  await prepareReferralRankingReleaseProfiles(fundedIds);
+  await creditReferralRankingReleasePlayers(fundedIds);
+  return {admin,parent:{...parent,password},players,outsider,fiatControl,code:codeOwner.code,alias:"trucogold"};
 }
 
 export async function referralRankingReleaseState(roomId) {
   assertTestMail();
   if((await testPool.query("SELECT current_database() AS name")).rows[0].name!=="pulperia_panel_browser_referral_release_test")throw Error("Wrong ranking fixture database");
-  const {rows:[room]}=await testPool.query("SELECT id,match_id,currency,entry_fee,referral_ranking_code,commission_bps,assigned_portal_account_id,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1",[roomId]);
+  const {rows:[room]}=await testPool.query("SELECT id,match_id,status,currency,entry_fee,referral_ranking_code,commission_bps,assigned_portal_account_id,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1",[roomId]);
   const {rows:entries}=await testPool.query("SELECT user_id,stake_minor FROM economy_fiat.match_entries WHERE match_id=$1 ORDER BY seat",[room?.match_id??null]);
   const {rows:premium}=await testPool.query("SELECT code,commission_bps FROM economy_fiat.referral_match_seats WHERE match_id=$1 ORDER BY user_id",[room?.match_id??null]);
   const {rows:credits}=await testPool.query("SELECT code,bps,amount_minor FROM economy_fiat.referral_commissions WHERE match_id=$1",[room?.match_id??null]);
-  return {room,entries,premium,credits};
+  const {rows:members}=await testPool.query("SELECT user_id,seat,ready FROM gaming.members WHERE room_id=$1 ORDER BY seat",[roomId]);
+  return {room,entries,premium,credits,members};
+}
+
+async function assertReferralRankingReleaseDatabase() {
+  assertTestMail();
+  if((await testPool.query("SELECT current_database() AS name")).rows[0].name!=="pulperia_panel_browser_referral_release_test")throw Error("Wrong ranking fixture database");
+}
+
+export async function prepareReferralRankingReleaseProfiles(userIds) {
+  await assertReferralRankingReleaseDatabase();
+  const { FiatCrypto }=require("./dist/modules/fiat/fiat-crypto.js");
+  const crypto=testApp.get(FiatCrypto);
+  const bank={type:"CBU",value:"0000000000000000000001",uuid:"20000000001"};
+  for(const id of userIds){
+    await testPool.query("INSERT INTO identity.personas(user_id,details_ciphertext) VALUES($1,'isolated-ranking-fixture-only')",[id]);
+    await testPool.query("INSERT INTO economy_fiat.withdrawal_destinations(user_id,account_fingerprint,account_ciphertext,id) VALUES($1,$2,$3,$4)",[id,crypto.accountFingerprint(bank.value),crypto.encrypt(JSON.stringify(bank),"origin:"+id),randomUUID()]);
+  }
+}
+
+export async function creditReferralRankingReleasePlayers(userIds) {
+  await assertReferralRankingReleaseDatabase();
+  for(const id of userIds){
+    const order=randomUUID(),deposit=randomUUID(),amount=1000000;
+    await testPool.query("INSERT INTO economy_fiat.deposit_orders(id,user_id,request_id,company_id,amount_minor,alias) VALUES($1,$2,$3,'42',$4,$5)",[order,id,randomUUID(),amount,"fixture-"+order]);
+    await testPool.query("INSERT INTO economy_fiat.deposit_transactions(id,order_id,company_id,provider_transaction_id,gross_minor,net_minor) VALUES($1,$2,'42',$3,$4,$4)",[deposit,order,randomUUID(),amount]);
+    await testPool.query("INSERT INTO economy_fiat.journal_entries(deposit_id,user_id,amount_minor) VALUES($1,$2,$3)",[deposit,id,amount]);
+  }
+}
+
+export async function inspectReferralRankingReleasePlayers(userIds) {
+  await assertReferralRankingReleaseDatabase();
+  const {fiatBalances}=require("./dist/modules/fiat/fiat-balances.js");
+  const result=[];
+  for(const id of userIds){
+    const {rows:[counts]}=await testPool.query(`SELECT
+      (SELECT count(*)::int FROM gaming.matches WHERE $1::uuid=ANY(players)) AS matches,
+      (SELECT count(*)::int FROM identity.personas WHERE user_id=$1) AS personas,
+      (SELECT count(*)::int FROM economy_fiat.withdrawal_destinations WHERE user_id=$1) AS destinations,
+      (SELECT count(*)::int FROM economy_fiat.deposit_orders WHERE user_id=$1) AS deposits,
+      (SELECT count(*)::int FROM economy_fiat.deposit_transactions d JOIN economy_fiat.deposit_orders o ON o.id=d.order_id WHERE o.user_id=$1) AS depositTransactions,
+      (SELECT count(*)::int FROM economy_fiat.journal_entries WHERE user_id=$1) AS journals,
+      (SELECT count(*)::int FROM economy_fiat.match_entries WHERE user_id=$1) AS entries,
+      (SELECT count(*)::int FROM economy_fiat.match_settlements WHERE user_id=$1) AS settlements,
+      (SELECT count(*)::int FROM economy_fiat.withdrawals WHERE user_id=$1) AS withdrawals,
+      (SELECT count(*)::int FROM economy_fiat.referral_commissions WHERE owner_id=$1) AS commissions`,[id]);
+    const balance=await fiatBalances(testPool,id,["42","sandbox"]);
+    result.push({...counts,balanceMinor:balance.balance_minor,availableMinor:balance.available_balance_minor});
+  }
+  return result;
+}
+
+export async function expireReferralRankingReleaseInvitation(roomId) {
+  await assertReferralRankingReleaseDatabase();
+  const result=await testPool.query("UPDATE gaming.rooms SET expires_at=now()-interval '1 second' WHERE id=$1 AND referral_ranking_code IS NOT NULL AND match_id IS NULL",[roomId]);
+  if(result.rowCount!==1)throw Error("Expected one isolated unstarted ranking invitation");
 }
