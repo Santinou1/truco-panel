@@ -18,6 +18,9 @@ type Invitation = {
   expiresAt: string;
   rankingCurrency?: "ARS" | "PLAY_CHIP";
   referral?: string;
+  referralCode?: string;
+  entryFee?: number;
+  commissionBps?: number;
 };
 type MatchRules = { target: 15 | 30; flor: boolean };
 type Denied = (status: 401 | 403) => void;
@@ -206,6 +209,7 @@ export function AssignedMatchesAdmin({
   gameUrl,
   onDenied,
   free = false,
+  ranking = false,
   embedded = false,
   endpoint: customEndpoint,
   scopedPlayers = false,
@@ -214,12 +218,14 @@ export function AssignedMatchesAdmin({
   gameUrl: string;
   onDenied: Denied;
   free?: boolean;
+  ranking?: boolean;
   embedded?: boolean;
   endpoint?: string;
   scopedPlayers?: boolean;
   referralLabel?: string;
 }) {
   const endpoint = customEndpoint ?? (free ? "/admin/referrals/open-matches" : "/admin/assigned-matches");
+  const open = free || ranking;
   const Container = embedded ? "div" : "main";
   const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
@@ -246,9 +252,9 @@ export function AssignedMatchesAdmin({
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
-      (!free && (!one || !two || one.id === two.id || !win || !loss)) || saving
+      (!open && (!one || !two || one.id === two.id || !win || !loss)) || saving
     ) return;
-    const body = free ? {target, flor} : {
+    const body = open ? {target, flor} : {
       playerOneId: one!.id, playerTwoId: two!.id, target, flor,
       winPoints: Number(win), lossPoints: Number(loss),
     };
@@ -267,11 +273,11 @@ export function AssignedMatchesAdmin({
       );
       setResult({
         ...invitation,
-        title: free ? "la partida" : `${one!.displayName} vs. ${two!.displayName}`,
+        title: open ? "la partida" : `${one!.displayName} vs. ${two!.displayName}`,
         target: body.target,
         flor: body.flor,
-        winPoints: free ? 0 : Number(win),
-        lossPoints: free ? 0 : Number(loss),
+        winPoints: ranking ? 2 : free ? 0 : Number(win),
+        lossPoints: ranking ? 1 : free ? 0 : Number(loss),
       });
       intent.current = null;
       setWin("");
@@ -301,14 +307,16 @@ export function AssignedMatchesAdmin({
         aria-labelledby="assigned-matches-title"
       >
         <Heading id="assigned-matches-title">
-          {free ? "Crear partida gratis" : "Partidas por usuario"}
+          {ranking ? "Crear partida de ranking exclusivo" : free ? "Crear partida gratis" : "Partidas por usuario"}
         </Heading>
         <p className="muted">
-          {free
+          {ranking
+            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. Entrada fija: $1.000 ARS por jugador; victoria +2 y derrota +1. Las entradas se cobran cuando ambos marcan Listo. Cierre semanal: sábados a las 23:59, hora argentina.`
+            : free
             ? `Compartí el enlace con jugadores vinculados al referido de ${referralLabel}. Los primeros dos en entrar ocupan los lugares. Entrada: 0 patacones ficticios, sin saldo mínimo.`
             : "Creá una mesa privada 1 vs. 1, gratuita."}
         </p>
-        {!free && <div className="assigned-grid">
+        {!open && <div className="assigned-grid">
           <PlayerPicker
             label="Jugador 1"
             player={one}
@@ -362,7 +370,7 @@ export function AssignedMatchesAdmin({
               </label>
             </div>
           </fieldset>
-          {!free && <fieldset disabled={saving}>
+          {!open && <fieldset disabled={saving}>
             <legend>Ranking diario de Patacones reales</legend>
             <p className="muted">
               La jornada cuenta partidas iniciadas desde las 09:00 hasta antes
@@ -396,7 +404,7 @@ export function AssignedMatchesAdmin({
             </div>
           </fieldset>}
           {error && <p role="alert">{error}</p>}
-          <button className="primary" disabled={saving || (!free && (!one || !two))}>
+          <button className="primary" disabled={saving || (!open && (!one || !two))}>
             {saving ? "Creando partida…" : "Crear partida y generar enlace"}
           </button>
         </form>
@@ -411,7 +419,9 @@ export function AssignedMatchesAdmin({
             <p>
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
-            {free ? (
+            {ranking ? (
+              <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +2 por victoria y +1 por derrota. Cupo: dos cuentas verificadas del mismo referido.{result.commissionBps !== undefined && ` Comisión del pozo: ${result.commissionBps / 100}%.`}</p>
+            ) : free ? (
               <><p>Gratis · Entrada: 0 patacones ficticios.</p><p>Solo pueden entrar jugadores con el referido de {result.referral ?? referralLabel}. Cupo: 2 jugadores.</p></>
             ) : (
               <p>

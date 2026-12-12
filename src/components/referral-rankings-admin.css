@@ -1,0 +1,81 @@
+.referral-rankings fieldset {
+  border: 0;
+  padding: 0;
+  margin: 18px 0;
+  min-width: 0;
+}
+.referral-rankings legend {
+  color: #f5d88d;
+  margin-bottom: 12px;
+}
+.referral-rankings label {
+  display: grid;
+  gap: 6px;
+  margin-block: 10px;
+  min-width: 0;
+}
+.referral-rankings input:not([type="checkbox"]),
+.referral-rankings textarea {
+  width: 100%;
+  min-width: 0;
+}
+.referral-rankings textarea {
+  background: #14271f;
+  color: inherit;
+  border: 1px solid #bd9b5e80;
+  border-radius: 6px;
+  padding: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.referral-ranking-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.referral-rankings .referral-ranking-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.referral-ranking-preview {
+  display: block;
+  width: min(100%, 260px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  border: 1px solid #bd9b5e80;
+  border-radius: 8px;
+  background: #101c17;
+  margin: 14px 0;
+}
+.referral-rankings-list li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid #bd9b5e50;
+  overflow-wrap: anywhere;
+}
+.referral-ranking-creator {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.referral-ranking-creator > .panel {
+  padding: clamp(16px, 4vw, 30px);
+}
+.referral-ranking-creator select {
+  max-width: 100%;
+}
+.referral-ranking-standings {
+  padding: 18px 0;
+  margin-top: 12px;
+  border-top: 1px solid #bd9b5e80;
+  min-width: 0;
+}
+@media (max-width: 680px) {
+  .referral-ranking-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

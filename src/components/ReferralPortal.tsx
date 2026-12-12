@@ -3,6 +3,7 @@ import { api, ApiError, message } from "../api";
 import "./referral-portal.css";
 import { AssignedMatchesAdmin } from "./AssignedMatchesAdmin";
 import { PortalCreators } from "./PortalCreators";
+import { PortalMatchWorkspace, PortalRankingMatch } from "./PortalRankingMatch";
 export type PortalAccount={id:string;code:string;alias:string|null;email:string;displayName:string;premium:boolean;role:"admin"|"match_creator";revokedAt?:string|null};
 type Totals={premium:boolean;totalUsers:number;settledMatches:number;activeMatches:number;refundedMatches:number;sameCodeMatches:number;otherCodeMatches:number;normalMatches:number;
  usersStakedMinor:string;grossPlayedMinor:string;usersNetMinor:string;earnedMinor:string;ownerBalanceMinor:string;ownerAvailableMinor:string;ownerReservedMinor:string};
@@ -45,7 +46,7 @@ export function ReferralPortal(){
    {notice&&<p role="status" className="panel portal-notice">{notice}</p>}
    {booting?<p role="status">Comprobando tu acceso…</p>:account?account.role==="match_creator"?<>
      <header className="portal-heading"><div><span className="eyebrow">CÓDIGO {account.alias??account.code}</span><h1>Creador de partidas</h1><p>{account.displayName||account.email}</p></div></header>
-     <AssignedMatchesAdmin key={account.id} gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={denied} free embedded referralLabel={account.alias??account.code} endpoint="/referral-portal/free-matches" />
+     <PortalMatchWorkspace key={account.id} account={account} onDenied={denied} />
     </>:<PortalAdministratorWorkspace key={account.id} account={account} onDenied={denied} onRefresh={()=>setAttempt(v=>v+1)}/>:linkToken?
     <section className="panel portal-access"><h1>{link?.purpose==="invite"?"Registrá tu acceso de referido":"Confirmá el ingreso"}</h1>
      {link?<><p>{link.email} · {link.alias??link.code}</p><p>Este acceso queda limitado a tus referidos. Tus credenciales son exclusivas de este panel.</p>
@@ -75,14 +76,15 @@ export function ReferralPortal(){
 }
 
 export function PortalAdministratorWorkspace({account,onDenied,onRefresh,apiBase="/referral-portal"}:{account:PortalAccount;onDenied:()=>void;onRefresh:()=>void;apiBase?:string}){
- const [section,setSection]=useState<"summary"|"free-matches"|"creators">("summary");
+ const [section,setSection]=useState<"summary"|"free-matches"|"ranking-matches"|"creators">("summary");
  return <>
   <nav className="portal-actions" aria-label="Secciones del panel de referidos">
    <button type="button" className={section==="summary"?"primary":"secondary"} aria-current={section==="summary"?"page":undefined} onClick={()=>setSection("summary")}>Resumen del referido</button>
    <button type="button" className={section==="free-matches"?"primary":"secondary"} aria-current={section==="free-matches"?"page":undefined} onClick={()=>setSection("free-matches")}>Crear partida gratis</button>
+   {!account.revokedAt&&<button type="button" className={section==="ranking-matches"?"primary":"secondary"} aria-current={section==="ranking-matches"?"page":undefined} onClick={()=>setSection("ranking-matches")}>Crear partida de ranking</button>}
    {!account.revokedAt&&<button type="button" className={section==="creators"?"primary":"secondary"} aria-current={section==="creators"?"page":undefined} onClick={()=>setSection("creators")}>Crear usuario</button>}
   </nav>
-  {section==="summary"?<PortalDashboard account={account} onDenied={onDenied} onRefresh={onRefresh} apiBase={apiBase}/>:section==="creators"?
+  {section==="ranking-matches"?<PortalRankingMatch account={account} apiBase={apiBase} onDenied={onDenied}/>:section==="summary"?<PortalDashboard account={account} onDenied={onDenied} onRefresh={onRefresh} apiBase={apiBase}/>:section==="creators"?
    <PortalCreators endpoint={apiBase+"/creators"} code={account.alias??account.code} onDenied={onDenied}/>:
    <AssignedMatchesAdmin gameUrl={import.meta.env.VITE_GAME_URL||"http://localhost:5174"} onDenied={onDenied} free embedded referralLabel={account.alias??account.code} endpoint={apiBase+"/free-matches"}/>}
  </>;
