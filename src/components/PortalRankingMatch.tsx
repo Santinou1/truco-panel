@@ -78,13 +78,12 @@ export function PortalRankingMatch({
         </strong>
         <p>
           ${new Intl.NumberFormat("es-AR").format(ranking.prizePool)}{" "}
-          ARS/semanales. Cierre: sábados a las 23:59, hora argentina.
+          ARS por semana. El ranking cierra los sábados a las 23:59, hora argentina.
         </p>
         <p>
-          Partidas gratuitas para dos cuentas verificadas vinculadas a este
-          código. No usan ARS ni fichas y no requieren partidas previas,
-          depósitos, saldo o perfil bancario. Elegí cuántos puntos suma cada
-          jugador al ganar o perder en el ranking exclusivo.
+          Los dos primeros en abrir el enlace juegan gratis, sin cuenta ni
+          código de referido. Quien entra sin sesión recibe un nombre automático
+          como Guest_1234.
         </p>
       </section>
       <AssignedMatchesAdmin
