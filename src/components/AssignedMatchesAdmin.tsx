@@ -335,7 +335,7 @@ export function AssignedMatchesAdmin({
         </Heading>
         <p className="muted">
           {ranking
-            ? `Compartí el enlace con dos cuentas verificadas vinculadas al referido ${referralLabel}. La partida es gratuita, sin entrada en ARS ni fichas y sin partidas previas, depósitos, saldo o perfil bancario. Elegí los puntos que suma cada jugador al ganar o perder en el ranking exclusivo. Cierre semanal: sábados a las 23:59, hora argentina.`
+            ? `Al terminar, los invitados pueden registrarse o iniciar sesión para sumar sus puntos. Las cuentas nuevas quedan vinculadas automáticamente a ${referralLabel}.`
             : free
             ? `Compartí el enlace con jugadores vinculados al referido de ${referralLabel}. Los primeros dos en entrar ocupan los lugares. Entrada: 0 patacones ficticios, sin saldo mínimo.`
             : "Creá una mesa privada 1 vs. 1, gratuita."}
@@ -450,7 +450,10 @@ export function AssignedMatchesAdmin({
                   <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Entrada: $1.000 ARS por jugador · +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder.</p>
                 </>
               ) : (
-                <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Partida gratuita, sin entrada en ARS ni fichas. +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder. Cupo: dos cuentas verificadas del mismo referido. No requiere partidas previas, depósitos, saldo ni perfil bancario.</p>
+                <>
+                  <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Partida gratuita, sin entrada en ARS ni fichas. +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder.</p>
+                  <p>Hay dos lugares. Podés invitar a jugadores sin cuenta ni código de referido. Al terminar, pueden registrarse o iniciar sesión para sumar los puntos.</p>
+                </>
               )
             ) : free ? (
               <><p>Gratis · Entrada: 0 patacones ficticios.</p><p>Solo pueden entrar jugadores con el referido de {result.referral ?? referralLabel}. Cupo: 2 jugadores.</p></>

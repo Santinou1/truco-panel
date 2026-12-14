@@ -16,7 +16,7 @@ import {
 
 process.env.PANEL_BROWSER_DATABASE_NAME =
   "pulperia_panel_browser_referral_release_test";
-const dir = "docs/specs/referral-ranking-free-20261212/evidence";
+const dir = "docs/specs/008-ranking-invitados/evidence";
 await mkdir(dir, { recursive: true });
 const base = "http://127.0.0.1:5177",
   gameBase = "http://127.0.0.1:5178",
@@ -340,8 +340,40 @@ try {
     0,
   );
   assert.deepEqual([supportInvite.winPoints, supportInvite.lossPoints, supportInvite.rankingCurrency, supportInvite.entryFee], [2, 1, "PLAY_CHIP", 0]);
+  await expect(support.getByLabel("Enlace de la partida")).toHaveValue(gameBase + supportInvite.path);
+  await expect(support.locator(".assigned-link")).toContainText("sin cuenta ni código de referido");
+  const guest = await session();
+  await guest.setViewportSize({ width: 320, height: 900 });
+  const outsider = await session(fixture.outsider, gameBase);
+  const supportLink = await support.getByLabel("Enlace de la partida").inputValue();
+  await guest.goto(supportLink);
+  const readyGuest = guest.getByRole("button", { name: /Estoy listo/ });
+  await expect(readyGuest).toBeVisible({ timeout: 40000 });
+  const guestProfile = await request(guest, "/users/me");
+  assert.equal(guestProfile.kind, "guest");
+  assert.match(guestProfile.displayName, /^Guest_\d{4}$/);
+  assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await guest.screenshot({ path: dir + "/release-guest-320.png", fullPage: true });
+  await guest.goto(supportLink);
+  await expect(readyGuest).toBeVisible();
+  assert.equal((await request(guest, "/users/me")).id, guestProfile.id);
+  assertWaitingWithoutCharge(await referralRankingReleaseState(supportInvite.roomId), 1);
+  await outsider.goto(supportLink);
+  const readyOutsider = outsider.getByRole("button", { name: /Estoy listo/ });
+  await expect(readyOutsider).toBeVisible();
+  await expect(outsider.locator(".waiting-table")).toContainText(guestProfile.displayName);
+  const waitingGuests = await referralRankingReleaseState(supportInvite.roomId);
+  assertWaitingWithoutCharge(waitingGuests, 2);
+  assert.deepEqual(waitingGuests.members.map(member => member.user_id), [guestProfile.id, fixture.outsider.id]);
+  await readyGuest.click();
+  await readyOutsider.click();
+  for (const player of [guest, outsider]) await expect(player.locator(".game-table")).toBeVisible();
+  const guestGame = await referralRankingReleaseState(supportInvite.roomId);
+  assert.ok(guestGame.room.match_id);
+  await cancelReferralRankingReleaseMatch(guestGame.room.match_id);
+  await guest.close();
   report.checks.push(
-    "Soporte crea usuario match_creator y enlace abierto de ranking desde el portal canónico del referido",
+    "Soporte crea un usuario match_creator y un enlace de ranking. Un visitante entra como Guest, conserva su identidad al repetir el enlace y comienza a jugar con una cuenta sin el referido.",
   );
   const parent = await loginPortal(fixture.parent);
   await parent
@@ -435,6 +467,9 @@ try {
     }),
   ).toBeVisible();
   assertFirstPeriod((await request(page, "/referral-portal/ranking")).ranking);
+  await expect(page.getByRole("region", { name: "Reglas del ranking exclusivo" })).toContainText("Guest_1234");
+  await expect(page.locator(".assigned-matches")).toContainText("registrarse o iniciar sesión");
+  await expect(page.locator(".assigned-matches")).toContainText("vinculadas automáticamente a " + fixture.alias);
   assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings")).ranking);
   await expect(page.getByLabel("Jugador 1", { exact: true })).toHaveCount(0);
   await page.getByLabel("Puntos para ganar").selectOption("15");
@@ -520,8 +555,6 @@ try {
   report.checks.push(
     "Creador real ingresa por cookie propia, sin informes ni soporte, crea enlace2lugares idempotente tras commit/respuesta perdida",
   );
-  const outsider = await session(fixture.outsider, gameBase);
-  await request(outsider, "/rooms/" + invitation.roomId + "/join-invitation", {}, randomUUID(), 403);
   assertWaitingWithoutCharge(await referralRankingReleaseState(invitation.roomId), 0);
   const pages = [], dailyBefore = [];
   const readyPath = "/rooms/" + invitation.roomId + "/ready";
@@ -577,7 +610,7 @@ try {
   report.entry.defaultAndZeroPoints = true;
   report.entry.immutableRetry = true;
   report.entry.expiryAndCapacityPreserved = true;
-  report.checks.push("Ranking PLAY_CHIP0: ingreso, Listo e inicio sin perfil/depósitos/ARS; defaults2/1,0/0 y custom7/3, foco/rango/320 y reintento inmutable comprobados. Ajeno/cupo/expiración y roles conservados");
+  report.checks.push("Ranking gratuito sin perfil bancario, depósitos ni ARS. Se verifican 2/1, 0/0 y 7/3 puntos, foco, rango, 320 px, reintento, cupo, expiración y roles.");
   await expect
     .poll(
       async () =>
@@ -753,6 +786,7 @@ try {
     [freeRoom.currency, freeRoom.entry_fee, freeRoom.referral_ranking_code],
     ["PLAY_CHIP", 0, null],
   );
+  await request(outsider, "/rooms/" + free.roomId + "/join-invitation", {}, randomUUID(), 403);
   await request(third, "/rooms/" + free.roomId + "/join-invitation", {}, randomUUID());
   assert.equal((await referralRankingReleaseState(free.roomId)).members.length, 1);
   assertNoRankingActivity(await inspectReferralRankingReleasePlayers([fixture.players[2].id]));

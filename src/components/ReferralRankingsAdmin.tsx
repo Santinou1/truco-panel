@@ -143,8 +143,8 @@ export function ReferralRankingsAdmin({
       <h2 id="referral-rankings-title">Rankings exclusivos</h2>
       <p>
         Configurá la tarjeta de cada código. Los administradores y creadores del
-        portal conservan sus permisos actuales. Entrada fija: $1.000 ARS;
-        victoria +2, derrota +1. Cierre: sábados a las 23:59:59, hora argentina.
+        portal eligen los puntos de cada partida. Se juega gratis por enlace,
+        incluso como invitado. El ranking cierra los sábados a las 23:59:59, hora argentina.
       </p>
       <form
         className="referrals-admin-actions"
