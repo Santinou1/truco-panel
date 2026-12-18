@@ -13,9 +13,11 @@ type PlayerLookup = { query: string } & (
   | { results: PlayerResults; error?: never }
   | { error: string; results?: never }
 );
+type PlayerCount = 2 | 4;
 type Invitation = {
   path: string;
   expiresAt: string;
+  playerCount?: PlayerCount;
   rankingCurrency?: "ARS" | "PLAY_CHIP";
   currency?: "ARS" | "PLAY_CHIP";
   referral?: string;
@@ -233,6 +235,7 @@ export function AssignedMatchesAdmin({
   const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
   const [two, setTwo] = useState<Player | null>(null);
+  const [playerCount, setPlayerCount] = useState<PlayerCount>(2);
   const [target, setTarget] = useState<MatchRules["target"]>(30);
   const [flor, setFlor] = useState(false);
   const [win, setWin] = useState(ranking ? "2" : "");
@@ -263,7 +266,7 @@ export function AssignedMatchesAdmin({
       setError("Elegí puntos enteros entre 0 y 1000.");
       return;
     }
-    const draft = ranking ? {target, flor, winPoints: Number(win), lossPoints: Number(loss)} : open ? {target, flor} : {
+    const draft = ranking ? {playerCount, target, flor, winPoints: Number(win), lossPoints: Number(loss)} : open ? {target, flor} : {
       playerOneId: one!.id, playerTwoId: two!.id, target, flor,
       winPoints: Number(win), lossPoints: Number(loss),
     };
@@ -286,6 +289,9 @@ export function AssignedMatchesAdmin({
       const legacyArs = ranking && (invitation.currency ?? invitation.rankingCurrency) === "ARS" && invitation.entryFee === 100000;
       const confirmedWin = invitation.winPoints ?? (legacyArs ? 2 : undefined);
       const confirmedLoss = invitation.lossPoints ?? (legacyArs ? 1 : undefined);
+      // Los recibos anteriores al selector siempre correspondían a dos jugadores.
+      if (ranking && (invitation.playerCount ?? 2) !== body.playerCount)
+        throw new Error("No pudimos confirmar la cantidad de jugadores. Reintentá para recuperar el enlace.");
       if (ranking && (!Number.isInteger(confirmedWin) || !Number.isInteger(confirmedLoss)))
         throw new Error("No pudimos confirmar los puntos de la partida. Reintentá para recuperar el enlace.");
       setResult({
@@ -364,7 +370,26 @@ export function AssignedMatchesAdmin({
             scopedPlayers={scopedPlayers}
           />
         </div>}
-        <form onSubmit={create} aria-busy={saving}>
+        <form className={ranking ? "assigned-ranking" : undefined} onSubmit={create} aria-busy={saving}>
+          {ranking && (
+            <fieldset disabled={saving || uncertain}>
+              <legend>Jugadores</legend>
+              <div className="assigned-player-count">
+                {([2, 4] as const).map((count) => (
+                  <label key={count}>
+                    <input
+                      type="radio"
+                      name="playerCount"
+                      value={count}
+                      checked={playerCount === count}
+                      onChange={() => setPlayerCount(count)}
+                    />
+                    {count} jugadores
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <fieldset disabled={saving || uncertain}>
             <legend>Reglas de la partida</legend>
             <div className="assigned-grid">
@@ -397,7 +422,7 @@ export function AssignedMatchesAdmin({
           {(ranking || !open) && <fieldset disabled={saving || uncertain}>
             <legend>{ranking ? "Puntos del ranking exclusivo" : "Ranking diario de Patacones reales"}</legend>
             <p className="muted">
-              {ranking ? "De 0 a 1000 puntos por resultado. Ambos valores se suman al ranking exclusivo de este referido." : "La jornada cuenta partidas iniciadas desde las 09:00 hasta antes de las 03:00 del día siguiente, hora argentina."}
+              {ranking ? "De 0 a 1000 puntos por jugador. En parejas, ambos integrantes suman los puntos que le corresponden a su equipo." : "La jornada cuenta partidas iniciadas desde las 09:00 hasta antes de las 03:00 del día siguiente, hora argentina."}
             </p>
             <div className="assigned-grid">
               <label>
@@ -441,6 +466,7 @@ export function AssignedMatchesAdmin({
               Enlace listo para {result.title}
             </h2>
             <p>
+              {ranking && `${result.playerCount ?? 2} jugadores · `}
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
             {ranking ? (
@@ -452,7 +478,7 @@ export function AssignedMatchesAdmin({
               ) : (
                 <>
                   <p>Ranking exclusivo · {result.referral ?? result.referralCode ?? referralLabel} · Partida gratuita, sin entrada en ARS ni fichas. +{result.winPoints} puntos al ganar y +{result.lossPoints} al perder.</p>
-                  <p>Hay dos lugares. Podés invitar a jugadores sin cuenta ni código de referido. Al terminar, pueden registrarse o iniciar sesión para sumar los puntos.</p>
+                  <p>Podés invitar a jugadores sin cuenta ni código de referido. Al terminar, pueden registrarse o iniciar sesión para sumar los puntos.</p>
                 </>
               )
             ) : free ? (

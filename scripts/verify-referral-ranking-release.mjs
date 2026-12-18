@@ -323,6 +323,15 @@ try {
       exact: true,
     }),
   ).toBeVisible();
+  const playerGroup = support.getByRole("group", { name: "Jugadores", exact: true });
+  await expect(playerGroup.getByRole("radio", { name: "2 jugadores" })).toBeChecked();
+  await expect(playerGroup.getByRole("radio", { name: "4 jugadores" })).not.toBeChecked();
+  await expect(support.locator(".assigned-matches legend")).toHaveText([
+    "Jugadores", "Reglas de la partida", "Puntos del ranking exclusivo",
+  ]);
+  await playerGroup.getByRole("radio", { name: "4 jugadores" }).check();
+  await support.getByLabel("Puntos para ganar").selectOption("15");
+  await support.locator(".assigned-matches").screenshot({ path: dir + "/release-four-players.png" });
   const supportCreated = support.waitForResponse(
     (response) =>
       response.url().endsWith("/ranking-matches") &&
@@ -335,6 +344,8 @@ try {
     })
     .click();
   const supportInvite = await (await supportCreated).json();
+  assert.equal(supportInvite.playerCount, 4);
+  await expect(support.locator(".assigned-link")).toContainText("4 jugadores · 15 puntos · Sin flor");
   assert.equal(
     (await referralRankingReleaseState(supportInvite.roomId)).room.entry_fee,
     0,
@@ -365,15 +376,30 @@ try {
   const waitingGuests = await referralRankingReleaseState(supportInvite.roomId);
   assertWaitingWithoutCharge(waitingGuests, 2);
   assert.deepEqual(waitingGuests.members.map(member => member.user_id), [guestProfile.id, fixture.outsider.id]);
-  await readyGuest.click();
-  await readyOutsider.click();
-  for (const player of [guest, outsider]) await expect(player.locator(".game-table")).toBeVisible();
+  const teamPlayers = [guest, outsider];
+  for (let seat = 2; seat < 4; seat++) {
+    const player = await session();
+    await player.goto(supportLink);
+    await expect(player.getByRole("button", { name: /Estoy listo/ })).toBeVisible();
+    teamPlayers.push(player);
+  }
+  assertWaitingWithoutCharge(await referralRankingReleaseState(supportInvite.roomId), 4);
+  for (const player of teamPlayers) await player.getByRole("button", { name: /Estoy listo/ }).click();
+  for (const player of teamPlayers) await expect(player.locator(".game-table")).toBeVisible();
   const guestGame = await referralRankingReleaseState(supportInvite.roomId);
   assert.ok(guestGame.room.match_id);
-  await cancelReferralRankingReleaseMatch(guestGame.room.match_id);
-  await guest.close();
+  const teamGame = await naturalGame(teamPlayers, guestGame.room.match_id);
+  assert.equal(teamGame.finished.game.rulesVersion, "argentino-2v2-v1");
+  assert.equal(teamGame.finished.game.target, 15);
+  for (const [seat, player] of teamPlayers.entries()) {
+    const result = player === outsider
+      ? (await request(player, "/referrals/ranking")).ranking.mine
+      : (await request(player, "/auth/ranking-guest?matchId=" + guestGame.room.match_id)).offer;
+    assert.equal(result.points, seat % 2 === teamGame.finished.game.winner ? 2 : 1);
+    if (player !== outsider) await player.close();
+  }
   report.checks.push(
-    "Soporte crea un usuario match_creator y un enlace de ranking. Un visitante entra como Guest, conserva su identidad al repetir el enlace y comienza a jugar con una cuenta sin el referido.",
+    "Soporte crea un usuario match_creator y un enlace de cuatro. Tres invitados y una cuenta sin el referido juegan hasta 15. Cada jugador recibe el puntaje de su equipo.",
   );
   const parent = await loginPortal(fixture.parent);
   await parent
@@ -403,12 +429,17 @@ try {
   assert.equal(legacyRecovered.entryFee, 100000);
   assert.equal(legacyRecovered.winPoints, undefined);
   await expect(parent.getByRole("status").filter({ hasText: "Enlace anterior recuperado" })).toBeVisible();
+  await expect(parent.locator(".assigned-link")).toContainText("2 jugadores · 15 puntos · Sin flor");
   await expect(parent.locator(".assigned-link")).toContainText("Entrada: $1.000 ARS por jugador");
   await expect(parent.locator(".assigned-link")).toContainText("+2 puntos al ganar y +1 al perder");
   await expect(parent.locator(".assigned-link")).not.toContainText("Partida gratuita");
   assert.deepEqual([(await referralRankingReleaseState(legacy.roomId)).room.currency, (await referralRankingReleaseState(legacy.roomId)).room.entry_fee], ["ARS", 100000]);
   await parent.unroute(parentEndpoint);
   report.entry.legacyArsReplayPreserved = true;
+  const four = parent.getByRole("radio", { name: "4 jugadores" });
+  await parent.getByRole("radio", { name: "2 jugadores" }).press("ArrowRight");
+  await expect(four).toBeChecked();
+  await parent.getByRole("combobox", { name: "Flor", exact: true }).selectOption("with");
   await parent.getByLabel("Puntos al ganar", { exact: true }).fill("0");
   await parent.getByLabel("Puntos al perder", { exact: true }).fill("0");
   let zeroKey;
@@ -423,12 +454,19 @@ try {
   await parent.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
   await expect(parent.getByRole("alert")).toContainText("No pudimos confirmar los puntos de la partida");
   await expect(parent.getByLabel("Puntos al ganar", { exact: true })).toBeDisabled();
+  await expect(four).toBeDisabled();
   await parent.unroute(parentEndpoint);
   const zeroResponse = parent.waitForResponse(response => response.url() === parentEndpoint && response.request().method() === "POST");
   await parent.getByRole("button", { name: "Crear partida y generar enlace", exact: true }).click();
   const zeroRetry = await zeroResponse;
   assert.equal(zeroRetry.request().headers()["idempotency-key"], zeroKey);
+  assert.deepEqual(zeroRetry.request().postDataJSON(), { playerCount: 4, target: 15, flor: true, winPoints: 0, lossPoints: 0 });
   const zero = await zeroRetry.json();
+  const { room: fourRoom } = await referralRankingReleaseState(zero.roomId);
+  assert.deepEqual([zero.playerCount, fourRoom.player_count, fourRoom.target, fourRoom.flor], [4, 4, 15, true]);
+  await parent.getByRole("radio", { name: "2 jugadores" }).check();
+  await expect(parent.locator(".assigned-link")).toContainText("4 jugadores · 15 puntos · Con flor");
+  report.checks.push("El administrador elige 4 jugadores con teclado. El reintento mantiene el cupo y las reglas, y el enlace conserva el resultado confirmado.");
   assert.deepEqual([zero.winPoints, zero.lossPoints, zero.rankingCurrency, zero.entryFee], [0, 0, "PLAY_CHIP", 0]);
   await expect(parent.getByText(/\+0 puntos al ganar y \+0 al perder/)).toBeVisible();
   await expect(parent.getByRole("status").filter({ hasText: "Enlace anterior recuperado" })).toHaveCount(0);
@@ -439,6 +477,7 @@ try {
   await expect(
     page.getByRole("heading", { name: "Creador de partidas", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("group", { name: "Jugadores", exact: true })).toHaveCount(0);
   await expect(
     page.getByText("Comisiones generadas", { exact: true }),
   ).toHaveCount(0);
@@ -501,6 +540,7 @@ try {
   await page.route(endpoint, async (route) => {
     key = route.request().headers()["idempotency-key"];
     assert.deepEqual(route.request().postDataJSON(), {
+      playerCount: 2,
       target: 15,
       flor: false,
       winPoints: 7,
@@ -525,7 +565,7 @@ try {
   await create.click();
   const retried = await retry;
   assert.equal(retried.headers()["idempotency-key"], key);
-  assert.deepEqual(retried.postDataJSON(), { target: 15, flor: false, winPoints: 7, lossPoints: 3 });
+  assert.deepEqual(retried.postDataJSON(), { playerCount: 2, target: 15, flor: false, winPoints: 7, lossPoints: 3 });
   await expect(page.getByLabel("Enlace de la partida")).toHaveValue(
     gameBase + invitation.path,
   );
