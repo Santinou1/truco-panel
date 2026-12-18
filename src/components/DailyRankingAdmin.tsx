@@ -25,7 +25,12 @@ type Day = {
 };
 type Page<T> = { items: T[]; total: number; limit: number; offset: number };
 type Currency = "PLAY_CHIP" | "ARS";
-type Prize = { currency: Currency; prizePool: number; prizeCurrency: "ARS" };
+type Prize = {
+  currency: Currency;
+  prizePool: number;
+  prizeCurrency: "ARS";
+  prizes?: { position: number; amount: number }[];
+};
 type Calendar = Prize & { month: string; days: Day[] };
 type MatchRow = {
   id: string;
@@ -208,6 +213,26 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
+function DailyPrizes({ ranking }: { ranking: Prize }) {
+  const { prizePool, prizeCurrency, prizes } = ranking;
+  const total = `$${prizePool.toLocaleString("es-AR")} ${prizeCurrency}`;
+  if (!prizes || prizes.length < 2) {
+    return <p className="ranking-admin-prize">Premio diario: {total}.</p>;
+  }
+  return (
+    <>
+      <p className="ranking-admin-prize">{total} en premios diarios</p>
+      <ul className="ranking-admin-prizes" aria-label="Premios por puesto">
+        {prizes.map(({ position, amount }) => (
+          <li key={position} data-position={position}>
+            {position}.º <strong>${amount.toLocaleString("es-AR")}</strong>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 function Leader({ day }: { day: Day }) {
   const label =
     day.leaderCount > 1
@@ -295,9 +320,7 @@ function CalendarView({
         <div>
           <span className="eyebrow">COMPETENCIA DEL SALÓN</span>
           <h1>Calendario de jornadas</h1>
-          <p className="ranking-admin-prize">
-            Premio diario: ${calendar.prizePool.toLocaleString("es-AR")} ARS.
-          </p>
+          <DailyPrizes ranking={calendar} />
           <p>Elegí una fecha para consultar la clasificación y sus partidas.</p>
         </div>
         <button onClick={refresh}>↻ Actualizar</button>
@@ -531,12 +554,7 @@ function RankingAdminBoard({
             <div>
               <span className="eyebrow">RANKING DIARIO</span>
               <h1>{dateText(day!)}</h1>
-              {standings && (
-                <p className="ranking-admin-prize">
-                  Premio diario: ${standings.prizePool.toLocaleString("es-AR")}{" "}
-                  ARS.
-                </p>
-              )}
+              {standings && <DailyPrizes ranking={standings} />}
               {standings && (
                 <p>
                   {stamp(standings.startsAt)} {time(standings.startsAt)} →{" "}
