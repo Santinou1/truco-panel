@@ -666,6 +666,25 @@
   font-weight: 700;
   font-size: 14px;
 }
+.ranking-admin-prizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--ranking-accent);
+}
+.ranking-admin-prizes li {
+  white-space: nowrap;
+}
+.ranking-admin-prizes [data-position="2"] {
+  color: #d6e0ec;
+}
+.ranking-admin-prizes [data-position="3"] {
+  color: #f4b889;
+}
 .ranking-admin .panel {
   border: 1px solid var(--ranking-line);
   border-radius: 13px;
