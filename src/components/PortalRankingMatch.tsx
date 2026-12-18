@@ -81,8 +81,8 @@ export function PortalRankingMatch({
           ARS por semana. El ranking cierra los sábados a las 23:59, hora argentina.
         </p>
         <p>
-          Los dos primeros en abrir el enlace juegan gratis, sin cuenta ni
-          código de referido. Quien entra sin sesión recibe un nombre automático
+          Los lugares se ocupan por orden de llegada. Pueden jugar gratis, sin
+          cuenta ni código de referido. Quien entra sin sesión recibe un nombre automático
           como Guest_1234.
         </p>
       </section>

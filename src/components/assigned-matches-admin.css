@@ -40,6 +40,56 @@
   color: #f0d598;
 }
 
+.assigned-ranking .assigned-grid {
+  margin-block: 0 24px;
+}
+
+.assigned-ranking .assigned-grid label {
+  margin: 0;
+}
+
+.assigned-ranking fieldset .muted {
+  margin: 0 0 12px;
+}
+
+.assigned-player-count {
+  display: flex;
+  gap: clamp(8px, 2vw, 16px);
+  margin-bottom: 24px;
+}
+
+.assigned-player-count label {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  margin: 0;
+  border: 1px solid #8d9a7855;
+  border-radius: 6px;
+  background: #0d211b;
+  cursor: pointer;
+}
+
+.assigned-player-count label:has(:checked) {
+  border-color: #d9b46c;
+  background: #234632;
+  color: #f0d598;
+}
+
+.assigned-player-count label:has(:disabled) {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.assigned-player-count input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  accent-color: #d9b46c;
+}
+
 .assigned-player p,
 .assigned-results button {
   overflow-wrap: anywhere;
