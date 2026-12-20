@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createServer } from "vite";
+import { argentinaDay, expectedPeriod, launch, launchDay, periodLabel } from "./ranking-period.mjs";
 import { chromium, expect } from "@playwright/test";
 import {
   startBrowserApi,
@@ -45,15 +46,29 @@ async function request(page, path, data, key, status = 200) {
   assert.equal(result.status(), status, await result.text());
   return result.json();
 }
-function assertFirstPeriod(ranking) {
+function assertPeriod(ranking, period = expectedPeriod(Date.now())) {
   assert.ok(ranking);
   assert.deepEqual([ranking.currency, ranking.entryFee, ranking.configurablePoints, ranking.winPoints, ranking.lossPoints], ["PLAY_CHIP", 0, true, 2, 1]);
-  assert.deepEqual(
-    [ranking.startsAt, ranking.firstPrizeAt, ranking.isFirstPeriod,
-      ranking.weekStartsAt, ranking.weekEndsAt],
-    ["2026-12-12T03:00:00.000Z", "2026-12-20T02:59:59.000Z", true,
-      "2026-12-12T03:00:00.000Z", "2026-12-20T03:00:00.000Z"],
-  );
+  for (const [key, value] of Object.entries(period)) assert.equal(ranking[key], value, key);
+}
+
+// Standings belong to the period in which the match started, even if it ended on Sunday.
+function matchBoard(room) {
+  assert.ok(room.match_started_at);
+  return "/referrals/ranking?week=" + argentinaDay(room.match_started_at);
+}
+
+async function assertCalendar(page, period, admin = false) {
+  await expect(page.getByText(periodLabel(period, admin), { exact: true })).toBeVisible();
+  const prize = admin
+    ? page.locator(".referral-ranking-standings").getByText("Primera entrega de premios: 19 dic 2026.", { exact: true })
+    : page.locator(".exclusive-ranking-first-prize");
+  if (period.isFirstPeriod) {
+    await expect(prize).toBeVisible();
+    if (!admin) await expect(prize).toContainText("sábado 19 de diciembre");
+  } else {
+    await expect(prize).toHaveCount(0);
+  }
 }
 function assertNoRankingActivity(players, matches = 0) {
   for (const { walletBalance, walletMovements, walletMovementSum, ...player } of players) {
@@ -152,7 +167,7 @@ async function playRankingAlf(fixture, invitation) {
   assert.equal(game.finishReason, "points");
   assert.equal(game.scores[game.winner], 30);
   for (const [index, page] of pages.entries()) {
-    const { mine } = (await request(page, "/referrals/ranking")).ranking;
+    const { mine } = (await request(page, matchBoard(room))).ranking;
     assert.equal(mine.played, 1);
     assert.equal(mine.points, index === game.winner ? 8 : 3);
     assert.deepEqual(await dailyPoints(page), before[index]);
@@ -404,7 +419,7 @@ async function verifyRelease() {
     }),
   ).toBeVisible();
   if (alfOnly) {
-    // The historical release checks below are tied to the first prize period.
+    // Run the short ALF scenario independently from the full release suite.
     const parent = await loginPortal(fixture.parent);
     const page = await loginPortal(creator);
     for (const portal of [parent, page]) {
@@ -484,7 +499,7 @@ async function verifyRelease() {
   assert.equal(teamGame.finished.game.target, 15);
   for (const [seat, player] of teamPlayers.entries()) {
     const result = player === outsider
-      ? (await request(player, "/referrals/ranking")).ranking.mine
+      ? (await request(player, matchBoard(guestGame.room))).ranking.mine
       : (await request(player, "/auth/ranking-guest?matchId=" + guestGame.room.match_id)).offer;
     assert.equal(result.points, seat % 2 === teamGame.finished.game.winner ? 2 : 1);
     if (player !== outsider) await player.close();
@@ -596,11 +611,11 @@ async function verifyRelease() {
       exact: true,
     }),
   ).toBeVisible();
-  assertFirstPeriod((await request(page, "/referral-portal/ranking")).ranking);
+  assertPeriod((await request(page, "/referral-portal/ranking")).ranking);
   await expect(page.getByRole("region", { name: "Reglas del ranking exclusivo" })).toContainText("Guest_1234");
   await expect(page.locator(".assigned-matches")).toContainText("registrarse o iniciar sesión");
   await expect(page.locator(".assigned-matches")).toContainText("vinculadas automáticamente a " + fixture.alias);
-  assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings")).ranking);
+  assertPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings")).ranking);
   await expect(page.getByLabel("Jugador 1", { exact: true })).toHaveCount(0);
   await page.getByLabel("Puntos para ganar").selectOption("15");
   const winInput = page.getByLabel("Puntos al ganar", { exact: true });
@@ -771,34 +786,38 @@ async function verifyRelease() {
     scores: played.finished.game.scores,
     finishReason: played.finished.game.finishReason,
   };
+  const matchPeriod = expectedPeriod(stored.room.match_started_at);
+  const scorePath = matchBoard(stored.room);
   const winner = played.finished.game.winner;
   assert.ok(winner === 0 || winner === 1);
   for (let index = 0; index < pages.length; index++) {
-    const board = await request(pages[index], "/referrals/ranking");
-    assertFirstPeriod(board.ranking);
+    const board = await request(pages[index], scorePath);
+    assertPeriod(board.ranking, matchPeriod);
     assert.equal(board.ranking.mine.points, index === winner ? 7 : 3);
     assert.equal(board.ranking.mine.played, 1);
   }
-  for (const week of ["2026-12-12", "2026-12-13", "2026-12-19"]) {
-    assertFirstPeriod((await request(pages[0], "/referrals/ranking?week=" + week)).ranking);
-    assertFirstPeriod((await request(admin, "/admin/referrals/rankings/trucogold/standings?week=" + week)).ranking);
-  }
-  for (const week of ["2026-12-11", "2026-12-20"]) {
-    await request(pages[0], "/referrals/ranking?week=" + week, undefined, undefined, 400);
-    await request(admin, "/admin/referrals/rankings/trucogold/standings?week=" + week, undefined, undefined, 400);
+  const normalizedDates = [launchDay, "2026-12-13", "2026-12-19"];
+  const current = expectedPeriod(Date.now());
+  const futureWeek = argentinaDay(current.weekEndsAt);
+  for (const [actor, path] of [
+    [pages[0], "/referrals/ranking"],
+    [admin, "/admin/referrals/rankings/trucogold/standings"],
+  ]) {
+    assertPeriod((await request(actor, path)).ranking);
+    for (const week of normalizedDates) {
+      assertPeriod((await request(actor, path + "?week=" + week)).ranking, launch);
+    }
+    for (const week of ["2026-12-11", futureWeek]) {
+      await request(actor, path + "?week=" + week, undefined, undefined, 400);
+    }
   }
   report.calendar = {
-    firstPeriodVerified: true,
-    startsAt: "2026-12-12T03:00:00.000Z",
-    firstPrizeAt: "2026-12-20T02:59:59.000Z",
-    weekStartsAt: "2026-12-12T03:00:00.000Z",
-    weekEndsAt: "2026-12-20T03:00:00.000Z",
-    normalizedDates: ["2026-12-12", "2026-12-13", "2026-12-19"],
-    prelaunchRejected: true,
-    futurePeriodRejected: true,
+    ...launch, firstPeriodVerified: true, normalizedDates,
+    current, matchPeriod, futureWeek,
+    prelaunchRejected: true, futurePeriodRejected: true,
     observedVia: ["affiliate", "portal-match-creator", "general-admin"],
   };
-  report.checks.push("Primer período12–19 y primera entrega19/12 a23:59:59BA confirmados por API; fechas12/13/19 normalizan igual, pre12 y20 futuro devuelven400");
+  report.checks.push("El ranking distingue la semana vigente, la inaugural y la de la partida. Rechaza fechas anteriores al lanzamiento y períodos futuros.");
   stored = await referralRankingReleaseState(invitation.roomId);
   assert.deepEqual(stored.credits, []);
   report.checks.push(
@@ -809,7 +828,7 @@ async function verifyRelease() {
   for (const [index, p] of pages.entries()) {
     assert.deepEqual(await dailyPoints(p), dailyBefore[index]);
     assert.equal((await request(p, "/ranking/daily/matches/" + stored.room.match_id)).result, null);
-    assert.equal((await request(p, "/referrals/ranking")).ranking.mine.points, index === winner ? 7 : 3);
+    assert.equal((await request(p, scorePath)).ranking.mine.points, index === winner ? 7 : 3);
   }
   const cancelled = await request(page, "/referral-portal/ranking-matches", { target: 15, flor: false, winPoints: 999, lossPoints: 888 }, randomUUID());
   for (const p of pages) await request(p, "/rooms/" + cancelled.roomId + "/join-invitation", {}, randomUUID());
@@ -818,7 +837,7 @@ async function verifyRelease() {
   await cancelReferralRankingReleaseMatch(cancelStart.matchId);
   assert.equal((await request(pages[0], "/matches/" + cancelStart.matchId)).status, "cancelled");
   for (const [index, p] of pages.entries()) {
-    const afterCancel = (await request(p, "/referrals/ranking")).ranking;
+    const afterCancel = (await request(p, scorePath)).ranking;
     assert.equal(afterCancel.mine.points, index === winner ? 7 : 3);
     assert.equal(afterCancel.mine.played, 1);
     assert.deepEqual(await dailyPoints(p), dailyBefore[index]);
@@ -853,9 +872,12 @@ async function verifyRelease() {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(winPage.getByText("Período del 12 de diciembre al 19 de diciembre.", { exact: true })).toBeVisible();
-  await expect(winPage.locator(".exclusive-ranking-first-prize")).toContainText("sábado 19 de diciembre");
-  await expect(winPage.getByLabel("Período a consultar", { exact: true })).toHaveAttribute("min", "2026-12-12");
+  const playerDate = winPage.getByLabel("Período a consultar", { exact: true });
+  await expect(playerDate).toHaveAttribute("min", launchDay);
+  const active = expectedPeriod(Date.now());
+  await assertCalendar(winPage, active);
+  if (active.weekStartsAt !== matchPeriod.weekStartsAt)
+    await playerDate.fill(argentinaDay(matchPeriod.weekStartsAt));
   await expect(
     winPage.locator(".exclusive-ranking-list li").filter({ hasText: "· Vos" }),
   ).toContainText("7 pts");
@@ -869,27 +891,36 @@ async function verifyRelease() {
     path: dir + "/release-ranking-mobile.png",
     fullPage: true,
   });
+  await playerDate.fill("2026-12-19");
+  await assertCalendar(winPage, launch);
+  await winPage.getByRole("button", { name: "Período actual", exact: true }).click();
+  await assertCalendar(winPage, expectedPeriod(Date.now()));
   await admin.setViewportSize({ width: 1440, height: 1000 });
   await admin
     .getByRole("button", { name: "Ver posiciones de trucogold", exact: true })
     .click();
-  await expect(
-    admin.getByRole("region", { name: "Clasificación del período de trucogold" }),
-  ).toContainText(fixture.players[winner].name);
   const periodDate = admin.getByLabel("Fecha del período a consultar");
-  await expect(periodDate).toHaveAttribute("min", "2026-12-12");
-  await expect(admin.getByText("Período del 12 dic 2026 al 19 dic 2026. Cierre a las 23:59:59, hora argentina.", { exact: true })).toBeVisible();
-  await expect(admin.getByText("Primera entrega de premios: 19 dic 2026.", { exact: true })).toBeVisible();
+  const standings = admin.getByRole("region", { name: "Clasificación del período de trucogold" });
+  await expect(periodDate).toHaveAttribute("min", launchDay);
+  const adminPeriod = expectedPeriod(Date.now());
+  await assertCalendar(admin, adminPeriod, true);
+  if (adminPeriod.weekStartsAt !== matchPeriod.weekStartsAt)
+    await periodDate.fill(argentinaDay(matchPeriod.weekStartsAt));
+  await expect(standings).toContainText(fixture.players[winner].name);
   await admin.locator(".referral-ranking-standings").screenshot({ path: dir + "/release-period-admin.png" });
   await periodDate.fill("2026-12-19");
-  await expect(admin.getByRole("region", { name: "Clasificación del período de trucogold" })).toContainText(fixture.players[winner].name);
+  await assertCalendar(admin, launch, true);
   const prelaunch = admin.waitForResponse(response => response.url().includes("/standings?") && response.url().includes("week=2026-12-11"));
   await periodDate.fill("2026-12-11");
   assert.equal((await prelaunch).status(), 400);
   await expect(admin.getByRole("alert").filter({ hasText: /./ })).toBeVisible();
-  await expect(periodDate).toHaveAttribute("min", "2026-12-12");
+  await expect(periodDate).toHaveAttribute("min", launchDay);
   await admin.getByRole("button", { name: "Consultar período actual", exact: true }).click();
-  await expect(admin.getByRole("region", { name: "Clasificación del período de trucogold" })).toContainText(fixture.players[winner].name);
+  await expect(periodDate).toHaveValue("");
+  const restored = expectedPeriod(Date.now());
+  await assertCalendar(admin, restored, true);
+  if (restored.weekStartsAt === matchPeriod.weekStartsAt)
+    await expect(standings).toContainText(fixture.players[winner].name);
   report.checks.push(
     "Hero original con imagen editable y50.000semanales, posiciones reales, teclado, móvil320 e historial semanal general",
   );
