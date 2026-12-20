@@ -16,7 +16,8 @@ import {
 
 process.env.PANEL_BROWSER_DATABASE_NAME =
   "pulperia_panel_browser_referral_release_test";
-const dir = "docs/specs/008-ranking-invitados/evidence";
+const alfOnly = process.argv.includes("--alf");
+const dir = alfOnly ? "docs/specs/011-alf-ranking/evidence" : "docs/specs/008-ranking-invitados/evidence";
 await mkdir(dir, { recursive: true });
 const base = "http://127.0.0.1:5177",
   gameBase = "http://127.0.0.1:5178",
@@ -82,6 +83,84 @@ function assertWaitingWithoutCharge(state, count) {
   assert.equal(state.members.length, count);
   assert.ok(state.members.every(member => member.ready === false));
   assert.deepEqual([state.entries.length, state.premium.length, state.credits.length], [0, 0, 0]);
+}
+async function verifyRankingAlf(page, endpoint, target, role) {
+  const flor = page.getByRole("combobox", { name: "Flor", exact: true });
+  await flor.selectOption("with");
+  const four = page.getByRole("radio", { name: "4 jugadores" });
+  await four.check();
+  await four.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: /ALF/ })).toBeChecked();
+  await expect(flor).toBeDisabled();
+  await expect(flor).toHaveValue("without");
+  await page.getByLabel("Puntos para ganar").selectOption(String(target));
+  await page.getByLabel("Puntos al ganar", { exact: true }).fill("8");
+  await page.getByLabel("Puntos al perder", { exact: true }).fill("3");
+  const response = page.waitForResponse(r => r.url() === endpoint && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Crear partida y generar enlace" }).click();
+  const created = await response;
+  assert.equal(created.status(), 200);
+  assert.deepEqual(created.request().postDataJSON(), {
+    playerCount: 2, rulesVariant: "alf", target, flor: false, winPoints: 8, lossPoints: 3,
+  });
+  const invitation = await created.json();
+  assert.equal(invitation.rulesVariant, "alf");
+  const state = await referralRankingReleaseState(invitation.roomId);
+  assertWaitingWithoutCharge(state, 0);
+  const room = state.room;
+  assert.deepEqual([room.rules_variant, room.player_count, room.target, room.flor, room.currency,
+    room.entry_fee, room.assigned_win_points, room.assigned_loss_points], ["alf", 2, target, false, "PLAY_CHIP", 0, 8, 3]);
+  await expect(page.getByLabel("Enlace de la partida")).toHaveValue(gameBase + invitation.path);
+  await page.locator(".assigned-matches").screenshot({ path: dir + "/alf-" + role + ".png" });
+  await four.check();
+  await expect(flor).toBeEnabled();
+  await expect(flor).toHaveValue("with");
+  await expect(page.locator(".assigned-link")).toContainText(`ALF · A la falta · 2 jugadores · ${target} puntos · Sin flor`);
+  await expect(page.locator(".assigned-link")).toContainText("+8 puntos al ganar y +3 al perder");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  return invitation;
+}
+async function verifyAlfLinks(support, parent, creator, parentId) {
+  const portal = base + "/api/referral-portal/ranking-matches";
+  await verifyRankingAlf(support, base + "/api/admin/referral-portal/accounts/" + parentId + "/ranking-matches", 30, "soporte");
+  await verifyRankingAlf(parent, portal, 15, "administrador");
+  await creator.setViewportSize({ width: 320, height: 900 });
+  const invitation = await verifyRankingAlf(creator, portal, 30, "creador");
+  report.checks.push("Soporte, administrador y creador generan enlaces ALF gratis para dos, sin flor y con puntos propios.");
+  return invitation;
+}
+async function playRankingAlf(fixture, invitation) {
+  const pages = [], before = [];
+  for (const player of fixture.players.slice(0, 2)) {
+    const page = await session(player, gameBase);
+    pages.push(page);
+    before.push(await dailyPoints(page));
+    await page.goto(gameBase + invitation.path);
+    await expect(page.getByRole("button", { name: /Estoy listo/ })).toBeVisible({ timeout: 40000 });
+  }
+  for (const page of pages) await page.getByRole("button", { name: /Estoy listo/ }).click();
+  await expect.poll(async () => (await referralRankingReleaseState(invitation.roomId)).room.match_id).toBeTruthy();
+  const { room } = await referralRankingReleaseState(invitation.roomId);
+  assert.ok(room.match_id);
+  const path = "/matches/" + room.match_id;
+  const initial = await request(pages[0], path);
+  const mano = initial.game.hand.mano;
+  await pages[mano].locator('.alf-action[data-action="falta_envido"]').click({ timeout: 9500 });
+  await pages[1-mano].locator('.alf-action[data-action="accept"]').click({ timeout: 9500 });
+  await expect.poll(async () => (await request(pages[0], path)).status).toBe("finished");
+  const { game } = await request(pages[0], path);
+  assert.equal(game.finishReason, "points");
+  assert.equal(game.scores[game.winner], 30);
+  for (const [index, page] of pages.entries()) {
+    const { mine } = (await request(page, "/referrals/ranking")).ranking;
+    assert.equal(mine.played, 1);
+    assert.equal(mine.points, index === game.winner ? 8 : 3);
+    assert.deepEqual(await dailyPoints(page), before[index]);
+    const { items } = await request(page, "/elo/movements");
+    assert.equal(items.filter(item => item.matchId === room.match_id).length, 1);
+  }
+  assertNoRankingActivity(await inspectReferralRankingReleasePlayers(fixture.players.slice(0, 2).map(p => p.id)), 1);
+  report.checks.push("Duelo ALF a 30 con dos cuentas sin saldo. Ganador +8 y rival +3 en el ranking exclusivo. Un movimiento ELO por jugador y ningún cargo ni punto diario.");
 }
 async function session(account, origin = base) {
   const context = await browser.newContext({
@@ -167,7 +246,7 @@ async function naturalGame(pages, matchId) {
   }
   throw Error("La partida legal no terminó a puntos dentro de120s");
 }
-try {
+async function verifyRelease() {
   app = await startBrowserApi();
   const fixture = await prepareReferralRankingReleaseFixture({ funded: false });
   const affiliateIds = fixture.players.slice(0, 2).map(player => player.id);
@@ -188,6 +267,7 @@ try {
   });
   game = await createServer({
     root: resolve(process.env.TRUCO_FRONTEND_ROOT || "../truco-front"),
+    cacheDir: resolve("node_modules/.vite-referral-ranking-game"),
     configFile: false,
     server: {
       host: "127.0.0.1",
@@ -323,6 +403,17 @@ try {
       exact: true,
     }),
   ).toBeVisible();
+  if (alfOnly) {
+    // The historical release checks below are tied to the first prize period.
+    const parent = await loginPortal(fixture.parent);
+    const page = await loginPortal(creator);
+    for (const portal of [parent, page]) {
+      await portal.getByRole("button", { name: "Crear partida de ranking", exact: true }).click();
+    }
+    const invitation = await verifyAlfLinks(support, parent, page, fixture.parent.id);
+    await playRankingAlf(fixture, invitation);
+    return;
+  }
   const playerGroup = support.getByRole("group", { name: "Jugadores", exact: true });
   await expect(playerGroup.getByRole("radio", { name: "2 jugadores" })).toBeChecked();
   await expect(playerGroup.getByRole("radio", { name: "4 jugadores" })).not.toBeChecked();
@@ -802,6 +893,7 @@ try {
   report.checks.push(
     "Hero original con imagen editable y50.000semanales, posiciones reales, teclado, móvil320 e historial semanal general",
   );
+  await verifyAlfLinks(support, parent, page, fixture.parent.id);
   await page
     .getByRole("navigation", {
       name: "Tipo de partida del referido",
@@ -809,6 +901,7 @@ try {
     })
     .getByRole("button", { name: "Crear partida gratis", exact: true })
     .click();
+  await expect(page.getByRole("radio", { name: /ALF/ })).toHaveCount(0);
   const freeCreated = page.waitForResponse(
     (r) =>
       r.url() === base + "/api/referral-portal/free-matches" &&
@@ -866,6 +959,9 @@ try {
   report.checks.push(
     "Gratis legado conservaPLAY_CHIP0; revocación publicada impide inmediatamente crear nuevas partidas de ranking",
   );
+}
+try {
+  await verifyRelease();
   assert.deepEqual(errors, []);
   report.status = "passed";
   console.log(JSON.stringify(report, null, 2));

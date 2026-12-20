@@ -14,10 +14,12 @@ type PlayerLookup = { query: string } & (
   | { error: string; results?: never }
 );
 type PlayerCount = 2 | 4;
+type RankingMode = PlayerCount | "alf";
 type Invitation = {
   path: string;
   expiresAt: string;
   playerCount?: PlayerCount;
+  rulesVariant?: "classic" | "alf";
   rankingCurrency?: "ARS" | "PLAY_CHIP";
   currency?: "ARS" | "PLAY_CHIP";
   referral?: string;
@@ -235,9 +237,11 @@ export function AssignedMatchesAdmin({
   const Heading = embedded ? "h2" : "h1";
   const [one, setOne] = useState<Player | null>(null);
   const [two, setTwo] = useState<Player | null>(null);
-  const [playerCount, setPlayerCount] = useState<PlayerCount>(2);
+  const [mode, setMode] = useState<RankingMode>(2);
   const [target, setTarget] = useState<MatchRules["target"]>(30);
-  const [flor, setFlor] = useState(false);
+  const [classicFlor, setClassicFlor] = useState(false);
+  const alf = ranking && mode === "alf";
+  const flor = !alf && classicFlor;
   const [win, setWin] = useState(ranking ? "2" : "");
   const [loss, setLoss] = useState(ranking ? "1" : "");
   const [uncertain, setUncertain] = useState(false);
@@ -266,7 +270,11 @@ export function AssignedMatchesAdmin({
       setError("Elegí puntos enteros entre 0 y 1000.");
       return;
     }
-    const draft = ranking ? {playerCount, target, flor, winPoints: Number(win), lossPoints: Number(loss)} : open ? {target, flor} : {
+    const draft = ranking ? {
+      playerCount: mode === "alf" ? 2 : mode,
+      rulesVariant: alf ? "alf" : undefined,
+      target, flor, winPoints: Number(win), lossPoints: Number(loss),
+    } : open ? {target, flor} : {
       playerOneId: one!.id, playerTwoId: two!.id, target, flor,
       winPoints: Number(win), lossPoints: Number(loss),
     };
@@ -292,6 +300,8 @@ export function AssignedMatchesAdmin({
       // Los recibos anteriores al selector siempre correspondían a dos jugadores.
       if (ranking && (invitation.playerCount ?? 2) !== body.playerCount)
         throw new Error("No pudimos confirmar la cantidad de jugadores. Reintentá para recuperar el enlace.");
+      if (ranking && (invitation.rulesVariant ?? "classic") !== (body.rulesVariant ?? "classic"))
+        throw new Error("No pudimos confirmar el modo de juego. Reintentá para recuperar el enlace.");
       if (ranking && (!Number.isInteger(confirmedWin) || !Number.isInteger(confirmedLoss)))
         throw new Error("No pudimos confirmar los puntos de la partida. Reintentá para recuperar el enlace.");
       setResult({
@@ -375,16 +385,16 @@ export function AssignedMatchesAdmin({
             <fieldset disabled={saving || uncertain}>
               <legend>Jugadores</legend>
               <div className="assigned-player-count">
-                {([2, 4] as const).map((count) => (
-                  <label key={count}>
+                {([2, 4, "alf"] as const).map((option) => (
+                  <label key={option}>
                     <input
                       type="radio"
-                      name="playerCount"
-                      value={count}
-                      checked={playerCount === count}
-                      onChange={() => setPlayerCount(count)}
+                      name="rankingMode"
+                      value={option}
+                      checked={mode === option}
+                      onChange={() => setMode(option)}
                     />
-                    {count} jugadores
+                    {option === "alf" ? "ALF · A la falta" : `${option} jugadores`}
                   </label>
                 ))}
               </div>
@@ -392,6 +402,9 @@ export function AssignedMatchesAdmin({
           )}
           <fieldset disabled={saving || uncertain}>
             <legend>Reglas de la partida</legend>
+            {alf && <p className="muted" role="status">
+              Duelo de dos jugadores a una sola mano. Uno canta Falta envido y el otro responde Quiero. Si empatan, gana el mano.
+            </p>}
             <div className="assigned-grid">
               <label>
                 Puntos para ganar
@@ -405,12 +418,13 @@ export function AssignedMatchesAdmin({
                   <option value="30">30 puntos</option>
                 </select>
               </label>
-              <label>
+              <label className={alf ? "assigned-flor-disabled" : undefined}>
                 Flor
                 <select
+                  disabled={alf}
                   value={flor ? "with" : "without"}
                   onChange={(event) =>
-                    setFlor(event.currentTarget.value === "with")
+                    setClassicFlor(event.currentTarget.value === "with")
                   }
                 >
                   <option value="without">Sin flor</option>
@@ -422,7 +436,8 @@ export function AssignedMatchesAdmin({
           {(ranking || !open) && <fieldset disabled={saving || uncertain}>
             <legend>{ranking ? "Puntos del ranking exclusivo" : "Ranking diario de Patacones reales"}</legend>
             <p className="muted">
-              {ranking ? "De 0 a 1000 puntos por jugador. En parejas, ambos integrantes suman los puntos que le corresponden a su equipo." : "La jornada cuenta partidas iniciadas desde las 09:00 hasta antes de las 03:00 del día siguiente, hora argentina."}
+              {ranking ? "De 0 a 1000 puntos por jugador." : "La jornada cuenta partidas iniciadas desde las 09:00 hasta antes de las 03:00 del día siguiente, hora argentina."}
+              {ranking && mode === 4 && " En parejas, ambos integrantes suman los puntos que le corresponden a su equipo."}
             </p>
             <div className="assigned-grid">
               <label>
@@ -466,6 +481,7 @@ export function AssignedMatchesAdmin({
               Enlace listo para {result.title}
             </h2>
             <p>
+              {ranking && result.rulesVariant === "alf" && "ALF · A la falta · "}
               {ranking && `${result.playerCount ?? 2} jugadores · `}
               {result.target} puntos · {result.flor ? "Con flor" : "Sin flor"}
             </p>
