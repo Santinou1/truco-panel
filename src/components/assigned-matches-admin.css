@@ -54,12 +54,13 @@
 
 .assigned-player-count {
   display: flex;
+  flex-wrap: wrap;
   gap: clamp(8px, 2vw, 16px);
   margin-bottom: 24px;
 }
 
 .assigned-player-count label {
-  flex: 1;
+  flex: 1 1 120px;
   flex-direction: row;
   align-items: center;
   justify-content: center;
@@ -88,6 +89,19 @@
   margin: 0;
   padding: 0;
   accent-color: #d9b46c;
+}
+
+.assigned-flor-disabled,
+.assigned-flor-disabled select {
+  color: #b9bdba;
+  cursor: not-allowed;
+}
+
+.assigned-flor-disabled select {
+  background: #2a302d;
+  border-color: #555e59;
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
 }
 
 .assigned-player p,

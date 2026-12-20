@@ -397,7 +397,7 @@ export async function prepareReferralRankingReleaseFixture({ funded = false } = 
 export async function referralRankingReleaseState(roomId) {
   assertTestMail();
   if((await testPool.query("SELECT current_database() AS name")).rows[0].name!=="pulperia_panel_browser_referral_release_test")throw Error("Wrong ranking fixture database");
-  const {rows:[room]}=await testPool.query("SELECT id,match_id,status,player_count,target,flor,currency,entry_fee,referral_ranking_code,commission_bps,assigned_portal_account_id,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1",[roomId]);
+  const {rows:[room]}=await testPool.query("SELECT id,match_id,status,player_count,rules_variant,target,flor,currency,entry_fee,referral_ranking_code,commission_bps,assigned_portal_account_id,assigned_win_points,assigned_loss_points FROM gaming.rooms WHERE id=$1",[roomId]);
   const {rows:entries}=await testPool.query("SELECT user_id,stake_minor FROM economy_fiat.match_entries WHERE match_id=$1 ORDER BY seat",[room?.match_id??null]);
   const {rows:premium}=await testPool.query("SELECT code,commission_bps FROM economy_fiat.referral_match_seats WHERE match_id=$1 ORDER BY user_id",[room?.match_id??null]);
   const {rows:credits}=await testPool.query("SELECT code,bps,amount_minor FROM economy_fiat.referral_commissions WHERE match_id=$1",[room?.match_id??null]);
