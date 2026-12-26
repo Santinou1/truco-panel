@@ -5,6 +5,9 @@ export interface TournamentSummary {
   description: string;
   startMode: "scheduled" | "when_full";
   startsAt: string | null;
+  repeatEveryDays?: number | null;
+  recurrenceActive?: boolean;
+  nextOccurrenceAt?: string | null;
   registrationOpensAt: string | null;
   registrationOpen: boolean;
   status:

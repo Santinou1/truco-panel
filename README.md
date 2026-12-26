@@ -85,6 +85,12 @@ Configurar `ADMIN_PANEL_URL` con el origen HTTPS del panel y agregarlo a `ALLOWE
 
 La sección Torneos permite crear, editar y duplicar borradores; publicar torneos programados o al completar 8, 16 o 32 cupos; reprogramar pospuestos; cancelar; resolver cruces sin ganador y registrar pagos manuales con referencia. Cuenta superadministradora verificada requerida en la API. Entradas y comisión configurables; acreditación interna del premio al campeón. Los torneos históricos conservan sus pagos manuales. El juego usa `/torneos` en truco-front. Prueba conjunta: `npm run test:tournaments:browser` desde truco-back; DB y puertos separados.
 
+En **Torneos → Crear torneo → Fecha y hora programadas**, activá **Repetir automáticamente** e indicá cada cuántos días se juega. Usá **1** para todos los días o **7** para una vez por semana. El intervalo admite enteros de 1 a 365 días. Ingresá la fecha en hora local y revisá la hora argentina que muestra el formulario. La repetición comienza al publicar el borrador.
+
+Cada edición conserva la hora argentina original, las condiciones y la anticipación de la apertura de inscripciones. Los jugadores se inscriben por separado en cada edición. La lista indica si la repetición está activa y el detalle muestra la próxima fecha por publicar. Cancelar o reprogramar afecta solo a la edición elegida. Para que dejen de generarse torneos, abrí cualquier edición de la serie y elegí **Detener repetición → Confirmar detención**. Las fechas ya publicadas se mantienen. **Duplicar** crea una copia manual con la repetición desactivada.
+
+El panel envía `repeatEveryDays` como entero o `null` y consulta `recurrenceActive` y `nextOccurrenceAt` en la API. La detención usa `POST /api/admin/tournaments/:id/stop-recurrence` con cuerpo `{}` y clave idempotente. Verificación en navegador con API y PostgreSQL de prueba mediante `npm run test:browser -- verify-tournament-recurrence`.
+
 Los programados comienzan a la hora publicada con cupo completo de inscriptos, aunque no confirmen presencia. Solo faltantes de inscripción posponen. Una ausencia durante 60 segundos clasifica al rival; doble ausencia sortea el pase y queda registrada en auditoría. La reserva anticipada es opcional; no disponer de mesa al comienzo implica perder el cruce.
 
 Simulaciones: el panel permite configurar de 0 a 8/16 bots. Se incorporan al publicar y juegan automáticamente; los cupos restantes son para personas. Se identifican como simulación, sin premios ni ELO. Guía técnica y ejemplos en `../truco-back/TOURNAMENTS.md`.
