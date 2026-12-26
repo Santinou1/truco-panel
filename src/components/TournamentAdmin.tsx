@@ -14,6 +14,7 @@ import {
 } from "../tournaments";
 import "./tournament-admin.css";
 import { TournamentReferralSelector } from "./TournamentReferralSelector";
+import { recurrenceLabel, recurrencePreview } from "../tournament-recurrence.mjs";
 type Config = {
   capacity: 8 | 16 | 32;
   botCount: number;
@@ -21,6 +22,7 @@ type Config = {
   description: string;
   startMode: "scheduled" | "when_full";
   startsAt: string | null;
+  repeatEveryDays: number | null;
   registrationOpensAt: string | null;
   target: 15 | 30;
   flor: boolean;
@@ -39,6 +41,7 @@ const blank: Config = {
   description: "",
   startMode: "when_full",
   startsAt: null,
+  repeatEveryDays: null,
   registrationOpensAt: null,
   target: 30,
   flor: false,
@@ -72,6 +75,7 @@ function Editor({
 }) {
   const [c, set] = useState(initial);
   const [date, setDate] = useState(localTime(c.startsAt));
+  const [repeatDays, setRepeatDays] = useState(initial.repeatEveryDays?.toString() ?? null);
   const [opening, setOpening] = useState(localTime(c.registrationOpensAt));
   const [scheduleError, setScheduleError] = useState("");
   const [exclusive, setExclusive] = useState(c.referralCode !== null);
@@ -88,6 +92,7 @@ function Editor({
         setScheduleError("");
         onSave({
           ...c,
+          repeatEveryDays: c.startMode === "scheduled" && repeatDays !== null ? Number(repeatDays) : null,
           registrationOpensAt: opening ? new Date(opening).toISOString() : null,
           startsAt:
             c.startMode === "scheduled" ? new Date(date).toISOString() : null,
@@ -166,9 +171,10 @@ function Editor({
             Inicio
             <select
               value={c.startMode}
-              onChange={(e) =>
-                set({ ...c, startMode: e.target.value as Config["startMode"] })
-              }
+              onChange={(e) => {
+                set({ ...c, startMode: e.target.value as Config["startMode"] });
+                setRepeatDays(null);
+              }}
             >
               <option value="when_full">Al completar {c.capacity} cupos</option>
               <option value="scheduled">Fecha y hora programadas</option>
@@ -185,15 +191,60 @@ function Editor({
               />
             </label>
           )}
-          <label>
-            Apertura de inscripciones (hora local)
-            <input
-              type="datetime-local"
-              value={opening}
-              aria-describedby="registration-opening-help"
-              onChange={(e) => { setOpening(e.target.value); setScheduleError(""); }}
-            />
-          </label>
+          <div>
+            <label>
+              Apertura de inscripciones (hora local)
+              <input
+                type="datetime-local"
+                value={opening}
+                aria-describedby="registration-opening-help"
+                onChange={(e) => { setOpening(e.target.value); setScheduleError(""); }}
+              />
+            </label>
+            <small id="registration-opening-help">
+              Dejá vacío para abrir al publicar. Si elegís una fecha, los jugadores verán el torneo
+              desde que lo publiques y podrán inscribirse a partir de esa fecha.
+            </small>
+          </div>
+          {c.startMode === "scheduled" && (
+            <div className="tournament-repeat">
+              <label className="tournament-repeat-toggle">
+                <input
+                  type="checkbox"
+                  checked={repeatDays !== null}
+                  onChange={e => setRepeatDays(e.target.checked ? "1" : null)}
+                  aria-describedby="tournament-repeat-help"
+                />
+                Repetir automáticamente
+              </label>
+              {repeatDays !== null && (
+                <>
+                  <label className="tournament-repeat-interval">
+                    Cada
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      aria-label="Repetir cada cuántos días"
+                      aria-describedby="tournament-repeat-preview"
+                      min={1}
+                      max={365}
+                      step={1}
+                      required
+                      value={repeatDays}
+                      onChange={e => setRepeatDays(e.target.value)}
+                    />
+                    {Number(repeatDays) === 1 ? "día" : "días"}
+                  </label>
+                  <span id="tournament-repeat-preview" aria-live="polite">
+                    {recurrencePreview(Number(repeatDays), date)}
+                  </span>
+                </>
+              )}
+              <small id="tournament-repeat-help">
+                Cada edición mantiene las condiciones y tiene su propia inscripción.
+              </small>
+            </div>
+          )}
           <label>
             Moneda de entrada
             <select value={c.entryCurrency} disabled={c.botCount > 0}
@@ -257,10 +308,6 @@ function Editor({
             </select>
           </label>
         </div>
-        <p id="registration-opening-help">
-          Dejá vacío para abrir al publicar. El torneo se verá en el juego desde que lo publiques,
-          con su horario de inicio, aunque las inscripciones abran más tarde.
-        </p>
         {scheduleError && <p role="alert">{scheduleError}</p>}
         <label className="tournament-real-money-option">
           <input type="checkbox" checked={c.requiresRealMoneyMatch}
@@ -404,6 +451,7 @@ export function TournamentAdmin({
     description: d.description,
     startMode: d.startMode,
     startsAt: d.startsAt,
+    repeatEveryDays: d.repeatEveryDays ?? null,
     registrationOpensAt: d.registrationOpensAt,
     target: d.target,
     flor: d.flor,
@@ -424,7 +472,7 @@ export function TournamentAdmin({
         <div>
           <span className="eyebrow">LAS CARTAS DE LA CASA</span>
           <h1>Torneos</h1>
-          <p>Creá una fecha o abrí un torneo que arranque al llenarse.</p>
+          <p>Programá una fecha, repetila automáticamente o iniciá el torneo al completar el cupo.</p>
         </div>
         <button
           className="primary"
@@ -497,6 +545,7 @@ export function TournamentAdmin({
                     {tournamentStatusLabel(t)} · {t.enrolled}/{t.capacity}
                   </span>
                   <small>{tournamentDate(t.startsAt, t.capacity)}</small>
+                  {t.repeatEveryDays && <small className="tournament-repeat-label">{recurrenceLabel(t)}</small>}
                   {t.registrationOpensAt && <small>Inscripciones desde {tournamentDate(t.registrationOpensAt)}</small>}
                   <span>
                     {t.simulation
@@ -525,6 +574,36 @@ export function TournamentAdmin({
               {tournamentDate(detail.startsAt, detail.capacity)} ·{" "}
               {detail.target} tantos · {detail.flor ? "Con flor" : "Sin flor"}
             </p>
+            {detail.repeatEveryDays && (
+              <div className="tournament-repeat" key={detail.id}>
+                <strong>{recurrenceLabel(detail)}</strong>
+                {detail.recurrenceActive && (
+                  <>
+                    {detail.nextOccurrenceAt && (
+                      <p>Próxima fecha por publicar · {tournamentDate(detail.nextOccurrenceAt)} (hora local)</p>
+                    )}
+                    <p>Cancelar o reprogramar este torneo solo afecta a esta edición.</p>
+                    <details>
+                      <summary>Detener repetición</summary>
+                      <p>Se dejarán de crear nuevas ediciones. Los torneos ya publicados siguen vigentes.</p>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void mutate(
+                            `/admin/tournaments/${detail.id}/stop-recurrence`,
+                            {},
+                            "Repetición detenida. Los torneos ya publicados siguen vigentes.",
+                          )
+                        }
+                      >
+                        Confirmar detención
+                      </button>
+                    </details>
+                  </>
+                )}
+              </div>
+            )}
             <p>
               {detail.simulation ? (
                 `Simulación · ${detail.botCount} bots y ${detail.capacity - detail.botCount} personas · Sin premios ni ranking`
@@ -557,6 +636,7 @@ export function TournamentAdmin({
                     config: {
                       ...c,
                       name: c.name.slice(0, 70) + " (copia)",
+                      repeatEveryDays: null,
                       startsAt,
                       registrationOpensAt: startsAt && c.startsAt && c.registrationOpensAt
                         ? new Date(Date.parse(startsAt) - (Date.parse(c.startsAt) - Date.parse(c.registrationOpensAt))).toISOString()
@@ -769,6 +849,9 @@ export function TournamentAdmin({
                       created: "Borrador creado",
                       edited: "Configuración editada",
                       published: "Publicado",
+                      recurrence_started: "Repetición activada",
+                      recurrence_generated: "Edición automática creada",
+                      recurrence_stopped: "Repetición detenida",
                       join: "Inscripción",
                       withdraw: "Retiro",
                       "check-in": "Presencia confirmada",

@@ -121,8 +121,8 @@ async function verifyFiatTransferAudit(page, base, headers, dir) {
   return fixture;
 }
 
-export async function verifyAdmin(browser, base, {freeMatchesOnly=false,creatorsOnly=false} = {}) {
-  const dir = "docs/evidence/001-panel-administracion";
+export async function verifyAdmin(browser, base, {freeMatchesOnly=false,creatorsOnly=false,recurrenceOnly=false} = {}) {
+  const dir = recurrenceOnly ? "docs/evidence/013-torneos-repeticion" : "docs/evidence/001-panel-administracion";
   await mkdir(dir, { recursive: true });
   const password = "AdminSoloPruebas123!";
   const admin = await prepareTestAdmin(password);
@@ -177,6 +177,13 @@ export async function verifyAdmin(browser, base, {freeMatchesOnly=false,creators
     await page.getByLabel("Código de verificación").fill(testOtp(admin.email));
     await page.getByRole("button", { name: "Verificar y entrar" }).click();
     await expect(heading()).toBeVisible();
+    if (recurrenceOnly) {
+      const { verifyTournamentRecurrence } = await import("./verify-tournament-recurrence.mjs");
+      await verifyTournamentRecurrence(page, base, dir, report.checks);
+      assert.deepEqual(errors, []);
+      report.status = "passed";
+      return report;
+    }
     if (creatorsOnly) return await verifyPortalCreators(browser,page,base);
     if (freeMatchesOnly) return await verifyFreeMatches(browser,page,base);
     await expect(page).toHaveURL(base + "/");

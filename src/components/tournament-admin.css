@@ -80,8 +80,51 @@
 }
 .tournament-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 0 20px;
+}
+.tournament-repeat {
+  margin: 14px 0;
+  padding: 12px 16px;
+  border: 1px solid #d6b47055;
+  border-radius: 8px;
+  background: #12291d80;
+}
+.tournament-repeat label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+  font-size: 15px;
+}
+.tournament-repeat-toggle,
+.tournament-repeat strong,
+.tournament-list .tournament-repeat-label {
+  color: #eac987;
+}
+.tournament-repeat-toggle {
+  cursor: pointer;
+}
+.tournament-repeat .tournament-repeat-toggle input {
+  flex: 0 0 20px;
+  width: 20px;
+  margin: 0;
+}
+.tournament-repeat .tournament-repeat-interval {
+  gap: 12px;
+  margin: 10px 0 6px;
+}
+.tournament-repeat .tournament-repeat-interval input {
+  width: 5.5rem;
+}
+.tournament-repeat small {
+  display: block;
+  margin-top: 4px;
+}
+.tournament-management .tournament-repeat details {
+  margin-top: 10px;
+  padding: 10px 0 0;
 }
 .tournament-management details {
   border-top: 1px solid #ac915144;
