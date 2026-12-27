@@ -6,6 +6,8 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   const button = name => page.getByRole("button", { name, exact: true });
   const toggle = page.getByRole("checkbox", { name: "Repetir automáticamente" });
   const days = page.getByRole("spinbutton", { name: "Repetir cada cuántos días" });
+  const capacity = page.getByRole("combobox", { name: "Participantes" });
+  const bots = page.getByRole("spinbutton", { name: "Bots de simulación" });
   const detail = page.locator(".tournament-management");
 
   async function post(path, action) {
@@ -25,10 +27,16 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await page.getByRole("button", { name: /Torneos/ }).click();
   await page.getByRole("button", { name: /Crear torneo/ }).click();
   await expect(toggle).toHaveCount(0);
+  await expect(capacity).toHaveValue("16");
+  await expect(capacity.locator("option")).toHaveText(["4 jugadores", "8 jugadores", "16 jugadores", "32 jugadores"]);
+  await capacity.press("Home");
+  await expect(capacity).toHaveValue("4");
   await page.getByLabel("Nombre", { exact: true }).fill("Copa diaria");
   await page.getByLabel("Premio total en pesos (ARS)").fill("0");
   const mode = page.getByLabel("Inicio");
+  await expect(mode.locator("option:checked")).toHaveText("Al completar 4 cupos");
   await mode.selectOption("scheduled");
+  await expect(page.locator(".tournament-editor")).toContainText("Con 4 inscriptos arranca");
   await expect(toggle).not.toBeChecked();
   await toggle.focus();
   await page.keyboard.press("Space");
@@ -52,23 +60,30 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await expect(page.locator("#tournament-repeat-preview")).toContainText("Cada 7 días");
   await capture(page.locator(".tournament-editor"), "editor");
   const draft = await post("", "Guardar borrador");
+  assert.equal(draft.capacity, 4);
   assert.equal(draft.repeatEveryDays, 7);
   assert.equal(draft.recurrenceActive, false);
+  await expect(detail).toContainText("0/4 inscriptos");
   await expect(detail).toContainText("Cada 7 días · Se activa al publicar");
-  checks.push("Solo programados, teclado, límites del intervalo y borrador semanal.");
+  checks.push("Cupos de 4, 8, 16 y 32 con 16 inicial. Teclado, límites del intervalo y borrador semanal de cuatro.");
 
   await button("Editar borrador").click();
+  await expect(capacity).toHaveValue("4");
   await expect(days).toHaveValue("7");
   await days.fill("1");
   await page.setViewportSize({ width: 320, height: 850 });
   await capture(page.locator(".tournament-editor"), "editor-320");
   const edited = await post(`/${draft.id}/edit`, "Guardar borrador");
+  assert.equal(edited.capacity, 4);
   assert.equal(edited.repeatEveryDays, 1);
   await expect(detail).toContainText("Todos los días · Se activa al publicar");
   await button("Duplicar").click();
+  await expect(capacity).toHaveValue("4");
   await expect(toggle).not.toBeChecked();
   await button("Cerrar formulario").click();
   const published = await post(`/${draft.id}/publish`, "Publicar torneo");
+  assert.equal(published.capacity, 4);
+  await expect(page.locator('.tournament-list [aria-pressed="true"]')).toContainText("0/4");
   assert.equal(published.recurrenceActive, true);
   assert.ok(published.nextOccurrenceAt);
   await expect(detail).toContainText("Todos los días · Repetición activa");
@@ -87,4 +102,29 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await expect(detail.locator(".tournament-repeat")).toHaveText("Repetición detenida");
   await expect(button("Confirmar detención")).toHaveCount(0);
   checks.push("Cancelar una edición conserva la serie. La detención confirmada quita la próxima fecha.");
+
+  await button("Duplicar").click();
+  await mode.selectOption("when_full");
+  await capacity.selectOption("8");
+  await bots.fill("8");
+  await capacity.selectOption("4");
+  await expect(bots).toHaveAttribute("max", "4");
+  await expect(bots).toHaveValue("4");
+  await expect(page.locator("#bot-help")).toContainText("4 bots y 0 lugares para personas");
+  const copy = await post("", "Guardar borrador");
+  assert.equal(copy.capacity, 4);
+  assert.equal(copy.botCount, 4);
+  assert.equal(copy.repeatEveryDays, null);
+  await expect(detail).toContainText("Empieza al completar 4 cupos");
+  const simulation = await post(`/${copy.id}/publish`, "Publicar torneo");
+  assert.equal(simulation.status, "running");
+  assert.deepEqual(simulation.games.map(game => game.round), [3, 3, 4]);
+  await detail.getByText("Participantes y cuadro", { exact: true }).click();
+  await expect(detail.getByText(/^Semifinal ·/)).toHaveCount(2);
+  await expect(detail.getByText(/^Final ·/)).toBeVisible();
+  await capture(detail, "cuadro-4-320");
+  await detail.getByText("Cancelar torneo", { exact: true }).click();
+  await detail.getByLabel("Motivo").fill("Fin de la simulación de cuatro");
+  await post(`/${copy.id}/cancel`, "Confirmar cancelación");
+  checks.push("Copia al completar cuatro cupos, máximo de bots y cuadro con dos semifinales y una final a 320 px.");
 }
