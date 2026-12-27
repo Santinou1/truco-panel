@@ -5,6 +5,7 @@ import {
   TournamentSummary,
   pesos,
   percentage,
+  tournamentCapacities,
   tournamentEntry,
   roundName,
   tournamentDate,
@@ -16,7 +17,7 @@ import "./tournament-admin.css";
 import { TournamentReferralSelector } from "./TournamentReferralSelector";
 import { recurrenceLabel, recurrencePreview } from "../tournament-recurrence.mjs";
 type Config = {
-  capacity: 8 | 16 | 32;
+  capacity: TournamentSummary["capacity"];
   botCount: number;
   name: string;
   description: string;
@@ -138,17 +139,14 @@ function Editor({
             Participantes
             <select
               value={c.capacity}
-              onChange={(e) =>
-                set({
-                  ...c,
-                  capacity: Number(e.target.value) as Config["capacity"],
-                  botCount: Math.min(c.botCount, Number(e.target.value)),
-                })
-              }
+              onChange={(e) => {
+                const capacity = Number(e.target.value) as Config["capacity"];
+                set({ ...c, capacity, botCount: Math.min(c.botCount, capacity) });
+              }}
             >
-              <option value={8}>8 jugadores</option>
-              <option value={16}>16 jugadores</option>
-              <option value={32}>32 jugadores</option>
+              {tournamentCapacities.map((capacity) => (
+                <option key={capacity} value={capacity}>{capacity} jugadores</option>
+              ))}
             </select>
           </label>
           <label>
