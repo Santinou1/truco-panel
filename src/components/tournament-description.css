@@ -1,0 +1,44 @@
+.tournament-description {
+  min-width: 0;
+  color: #f0e6d2;
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.tournament-description :where(h3, p, ol, ul, blockquote, pre) {
+  margin: 0;
+}
+.tournament-description > * + * {
+  margin-top: 0.65em;
+}
+.tournament-description .emoji-line {
+  padding-left: 1.55em;
+  text-indent: -1.55em;
+}
+.tournament-description .emoji-line + .emoji-line {
+  margin-top: 0.25em;
+}
+.tournament-description :is(h3, strong),
+.tournament-description li::marker {
+  color: #f3cf89;
+}
+.tournament-description h3 {
+  font-family: inherit;
+  font-size: 1.2em;
+  line-height: 1.35;
+}
+.tournament-description :is(p, li) {
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+.tournament-description pre {
+  white-space: pre-wrap;
+}
+.tournament-description :is(ol, ul) {
+  padding-left: 1.45em;
+}
+.tournament-description blockquote {
+  padding-left: 0.8em;
+  border-left: 2px solid #cfa964;
+}
