@@ -14,8 +14,10 @@ import {
   pendingTournamentIntent,
 } from "../tournaments";
 import "./tournament-admin.css";
+import { TournamentDescription } from "./TournamentDescription";
 import { TournamentReferralSelector } from "./TournamentReferralSelector";
 import { recurrenceLabel, recurrencePreview } from "../tournament-recurrence.mjs";
+const descriptionLimit = 1500;
 type Config = {
   capacity: TournamentSummary["capacity"];
   botCount: number;
@@ -112,14 +114,40 @@ function Editor({
             onChange={(e) => set({ ...c, name: e.target.value })}
           />
         </label>
-        <label>
-          Descripción
-          <textarea
-            maxLength={1500}
-            value={c.description}
-            onChange={(e) => set({ ...c, description: e.target.value })}
-          />
-        </label>
+        <div className="tournament-description-editor">
+          <div>
+            <div className="tournament-description-heading">
+              <label htmlFor="tournament-description">Descripción</label>
+              <small id="tournament-description-count">
+                {c.description.length}/{descriptionLimit}
+              </small>
+            </div>
+            <textarea
+              id="tournament-description"
+              aria-describedby="tournament-description-help tournament-description-count"
+              maxLength={descriptionLimit}
+              rows={5}
+              placeholder={"🏆 **Torneo especial**\n🪙 Inscripción: 5.000\n💰 Premio: 40.000"}
+              value={c.description}
+              onChange={(e) => set({ ...c, description: e.target.value })}
+            />
+            <small id="tournament-description-help">
+              Markdown · **negrita** · *cursiva* · #&nbsp;título · -&nbsp;lista
+            </small>
+          </div>
+          <div role="region" aria-labelledby="tournament-preview-label">
+            <div className="tournament-description-heading" id="tournament-preview-label">
+              Vista previa
+            </div>
+            <div className="tournament-description-preview">
+              {c.description.trim() ? (
+                <TournamentDescription description={c.description} />
+              ) : (
+                <span>Escribí la descripción para ver cómo queda en el juego.</span>
+              )}
+            </div>
+          </div>
+        </div>
         <div className="tournament-form-grid">
           <label>Destinatarios del torneo
             <select value={exclusive ? "referral" : "all"} onChange={e => {
@@ -562,7 +590,7 @@ export function TournamentAdmin({
           <section className="panel tournament-management">
             <span className="eyebrow">{tournamentStatusLabel(detail)}</span>
             <h2>{detail.name}</h2>
-            <p>{detail.description}</p>
+            <TournamentDescription description={detail.description} />
             <p>{detail.registrationOpensAt
               ? `Apertura de inscripciones: ${tournamentDate(detail.registrationOpensAt)}`
               : "Apertura de inscripciones: al publicar"}</p>

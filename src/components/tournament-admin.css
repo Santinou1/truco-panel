@@ -78,6 +78,48 @@
   min-height: 90px;
   resize: vertical;
 }
+.tournament-description-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 12px 20px;
+}
+.tournament-description-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.tournament-description-heading label {
+  margin: 0;
+}
+.tournament-description-editor textarea {
+  display: block;
+  field-sizing: content;
+  min-height: calc(5lh + 26px);
+  max-height: calc(15lh + 26px);
+  margin-bottom: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.tournament-description-editor small {
+  display: block;
+  text-wrap: balance;
+}
+.tournament-description-editor textarea::placeholder,
+.tournament-description-preview > span {
+  color: #a7b09c;
+}
+.tournament-description-preview {
+  min-height: calc(5lh + 26px);
+  padding: 12px 16px;
+  border: 1px solid #d6b47055;
+  border-radius: 8px;
+  background: #12291d80;
+}
+.tournament-management > .tournament-description {
+  margin-block: 12px 18px;
+}
 .tournament-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
