@@ -9,6 +9,10 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   const capacity = page.getByRole("combobox", { name: "Participantes" });
   const bots = page.getByRole("spinbutton", { name: "Bots de simulación" });
   const detail = page.locator(".tournament-management");
+  const description = page.getByRole("textbox", { name: "Descripción", exact: true });
+  const preview = page.getByRole("region", { name: "Vista previa" });
+  const title = "¡Torneo especial de La Pulpería!";
+  const markdown = `🏆 **${title}**\n🪙 Inscripción: 5.000 patacones reales.\n💰 Premio: 40.000 patacones reales.`;
 
   async function post(path, action) {
     const pending = page.waitForResponse(r => r.url() === endpoint + path && r.request().method() === "POST");
@@ -32,6 +36,17 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await capacity.press("Home");
   await expect(capacity).toHaveValue("4");
   await page.getByLabel("Nombre", { exact: true }).fill("Copa diaria");
+  await page.keyboard.press("Tab");
+  await expect(description).toBeFocused();
+  await expect(description).toHaveAttribute("maxlength", "1500");
+  await description.fill("x".repeat(1501));
+  await expect(description).toHaveValue("x".repeat(1500));
+  await expect(page.locator("#tournament-description-count")).toHaveText("1500/1500");
+  await expect(preview.locator("p")).toBeVisible();
+  assert.ok(await preview.evaluate(el => el.scrollWidth <= el.clientWidth));
+  await description.fill(markdown);
+  await expect(preview.locator("strong")).toHaveText(title);
+  await expect(preview).toContainText("💰 Premio: 40.000 patacones reales.");
   await page.getByLabel("Premio total en pesos (ARS)").fill("0");
   const mode = page.getByLabel("Inicio");
   await expect(mode.locator("option:checked")).toHaveText("Al completar 4 cupos");
@@ -60,6 +75,8 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await expect(page.locator("#tournament-repeat-preview")).toContainText("Cada 7 días");
   await capture(page.locator(".tournament-editor"), "editor");
   const draft = await post("", "Guardar borrador");
+  assert.equal(draft.description, markdown);
+  await expect(detail.getByText(title, { exact: true })).toBeVisible();
   assert.equal(draft.capacity, 4);
   assert.equal(draft.repeatEveryDays, 7);
   assert.equal(draft.recurrenceActive, false);
@@ -70,18 +87,28 @@ export async function verifyTournamentRecurrence(page, base, dir, checks) {
   await button("Editar borrador").click();
   await expect(capacity).toHaveValue("4");
   await expect(days).toHaveValue("7");
+  await expect(description).toHaveValue(markdown);
+  const updated = markdown + "\n\n*¡Demostrá tu habilidad en el truco!* 🃏";
+  await description.fill(updated);
+  await expect(preview.locator("em")).toHaveText("¡Demostrá tu habilidad en el truco!");
   await days.fill("1");
   await page.setViewportSize({ width: 320, height: 850 });
   await capture(page.locator(".tournament-editor"), "editor-320");
   const edited = await post(`/${draft.id}/edit`, "Guardar borrador");
+  assert.equal(edited.description, updated);
+  await expect(detail.locator("em")).toHaveText("¡Demostrá tu habilidad en el truco!");
   assert.equal(edited.capacity, 4);
   assert.equal(edited.repeatEveryDays, 1);
   await expect(detail).toContainText("Todos los días · Se activa al publicar");
   await button("Duplicar").click();
   await expect(capacity).toHaveValue("4");
+  await expect(description).toHaveValue(updated);
   await expect(toggle).not.toBeChecked();
   await button("Cerrar formulario").click();
   const published = await post(`/${draft.id}/publish`, "Publicar torneo");
+  assert.equal(published.description, updated);
+  await expect(detail.getByText(title, { exact: true })).toBeVisible();
+  checks.push("Markdown en vista previa y detalle. Teclado, límite y texto original al guardar, editar, duplicar y publicar.");
   assert.equal(published.capacity, 4);
   await expect(page.locator('.tournament-list [aria-pressed="true"]')).toContainText("0/4");
   assert.equal(published.recurrenceActive, true);

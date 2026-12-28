@@ -85,6 +85,20 @@ Configurar `ADMIN_PANEL_URL` con el origen HTTPS del panel y agregarlo a `ALLOWE
 
 En **Torneos → Crear torneo → Participantes** podés elegir 4, 8, 16 o 32 jugadores. El formulario inicia con 16. Con 4 jugadores se disputan dos semifinales y una final, siempre uno contra uno. Podés iniciar el torneo al completar el cupo o programarlo para una fecha, incluso con repetición automática.
 
+En **Descripción** podés escribir hasta 1500 caracteres de texto simple o Markdown. La vista previa se actualiza mientras escribís. Usá Enter para separar líneas y resaltá el texto con `**negrita**` o `*cursiva*`. Empezá una línea con `# ` para un título o con `- ` para una lista. Al editar un borrador o duplicar un torneo recuperás el texto con sus marcas.
+
+```md
+🏆 **¡Torneo especial de La Pulpería!**
+🪙 **Inscripción:** 5.000 patacones reales.
+💰 **Premio:** 40.000 patacones reales.
+
+¡Demostrá tu habilidad en el truco y quedate con el gran premio! 🃏
+```
+
+Si pegás un anuncio de una sola línea que empieza con un emoji, la vista previa separa los apartados marcados con emojis. Para elegir los cortes, agregá tus propios saltos de línea. Los enlaces y las imágenes de Markdown se muestran solo como texto.
+
+Revisá que los importes del aviso coincidan con los campos de entrada, premio y comisión. El juego usa los valores configurados para hacer los cobros y acreditar el premio.
+
 La API requiere una cuenta superadministradora verificada para crear, editar, duplicar y publicar torneos. El panel también permite reprogramar pospuestos, cancelar, resolver cruces sin ganador y registrar pagos manuales con referencia. Podés configurar la entrada y la comisión. El premio se acredita al campeón y los torneos históricos conservan sus pagos manuales. El juego usa `/torneos` en truco-front. Para la prueba conjunta, ejecutá `npm run test:tournaments:browser` desde truco-back con base y puertos de prueba.
 
 En **Torneos → Crear torneo → Fecha y hora programadas**, activá **Repetir automáticamente** e indicá cada cuántos días se juega. Usá **1** para todos los días o **7** para una vez por semana. El intervalo admite enteros de 1 a 365 días. Ingresá la fecha en hora local y revisá la hora argentina que muestra el formulario. La repetición comienza al publicar el borrador.
